@@ -3,15 +3,23 @@ import 'package:overmortal_cultivation_calculator/source.dart';
 import 'package:overmortal_cultivation_calculator/simulation.dart';
 
 NormalEntry daily(int amount, [int? days]) => NormalEntry(
-  days: days, aura: 0, absorption: 0, bonus: 100, breaths: 0, stone: '無',
-  quantities: [1,0,0,0,0], pillExp: [amount.toDouble(),0,0,0,0],
-  owned: [false,false], stars: [0,0], redExp: 0,
-);
+      days: days,
+      aura: 0,
+      absorption: 0,
+      bonus: 100,
+      breaths: 0,
+      stone: '無',
+      quantities: [1, 0, 0, 0, 0],
+      pillExp: [amount.toDouble(), 0, 0, 0, 0],
+      owned: [false, false],
+      stars: [0, 0],
+      redExp: 0,
+    );
 
 void main() {
   final now = DateTime(2028, 2, 28, 23);
   AltarEntry fruit(int offset) => AltarEntry(1, '白', 0, 0, 0, false,
-    eatDate: DateTime(2028, 2, 28 + offset));
+      eatDate: DateTime(2028, 2, 28 + offset));
   Forecast run(List<Entry> list, int need) => simulate(list, '真仙境', need, now);
 
   test('各階段只扣目前進度', () {
@@ -31,7 +39,8 @@ void main() {
     expect(run([daily(0)], 0).days, 0);
   });
   test('食用日跨閏日，同日合併，排除過去和達標之後', () {
-    final a = run([daily(10), fruit(-1), fruit(0), fruit(0), fruit(3)], 1500000);
+    final a =
+        run([daily(10), fruit(-1), fruit(0), fruit(0), fruit(3)], 1500000);
     expect(a.days, 1);
     expect(a.ignored, 1);
     expect(a.earned, 1920010);

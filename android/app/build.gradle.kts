@@ -44,7 +44,6 @@ android {
         release {
             if (System.getenv("PREVIEW_BUILD") == "true") {
                 applicationIdSuffix = ".preview"
-                resValue("string", "preview_label", "一念逍遙計算器 測試版")
             }
             signingConfig = signingConfigs.findByName("distribution")
         }

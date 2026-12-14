@@ -5,9 +5,18 @@ import 'package:overmortal_cultivation_calculator/normal/normal_data.dart';
 import 'package:overmortal_cultivation_calculator/source.dart';
 
 void main() {
-  final entry = NormalEntry(days: 2, aura: 200, absorption: 50, bonus: 150,
-    breaths: 2, stone: '紅', redExp: 1000, quantities: [1,2,3,4,5],
-    pillExp: [10,20,30,40,50], owned: [true,true], stars: [0,0]);
+  final entry = NormalEntry(
+      days: 2,
+      aura: 200,
+      absorption: 50,
+      bonus: 150,
+      breaths: 2,
+      stone: '紅',
+      redExp: 1000,
+      quantities: [1, 2, 3, 4, 5],
+      pillExp: [10, 20, 30, 40, 50],
+      owned: [true, true],
+      stars: [0, 0]);
 
   test('五項收益、跨境界與清單加總', () {
     expect(NormalData.yields.first, [1.96, 2.25, 2.54, 2.92, 3.30, 4.56]);
@@ -20,10 +29,14 @@ void main() {
     expect(entry.crystal, closeTo(302400, 1e-6));
     expect(entry.relics, closeTo(3440, 1e-6));
     expect(entry.daily('真仙境'), closeTo(1650744.6, 1e-6));
-    expect(totalExperience([entry, const Entry(1,10)], '真仙境'), 3301499);
+    expect(totalExperience([entry, const Entry(1, 10)], '真仙境'), 3301499);
   });
 
   testWidgets('一般修為加入清單後可編輯', (tester) async {
+    tester.view.physicalSize = const Size(900, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const CalculatorApp());
     await tester.pumpAndSettle();
     Future<void> tap(String t) async {
@@ -32,13 +45,20 @@ void main() {
       await tester.tap(f);
       await tester.pumpAndSettle();
     }
+
     await tap('新增');
     await tap('一般修為');
-    String input(String key) => tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+    String input(String key) =>
+        tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
     expect(input('days'), isEmpty);
     expect(input('bonus'), '100');
-    for (final key in ['aura', 'rate', 'times', 'red',
-        for (int i = 0; i < 5; i++) ...['q$i', 'e$i']]) {
+    for (final key in [
+      'aura',
+      'rate',
+      'times',
+      'red',
+      for (int i = 0; i < 5; i++) ...['q$i', 'e$i']
+    ]) {
       expect(double.parse(input(key)), 0);
     }
     await tester.enterText(find.byKey(const ValueKey('aura')), '200');

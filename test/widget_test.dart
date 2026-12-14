@@ -1,3 +1,4 @@
+import 'dart:ui' show Size;
 import 'package:overmortal_cultivation_calculator/simulation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:overmortal_cultivation_calculator/main.dart';
@@ -26,20 +27,30 @@ void main() {
     expect(white.multiplier, 1.0);
     expect(white.calculate('真仙境'), white.perFruit('真仙境'));
     final boosted = AltarEntry(2, '白', 0, 0, 0, true);
-    expect(boosted.calculate('真仙境'), closeTo(white.calculate('真仙境') * 3, 0.001));
+    expect(
+        boosted.calculate('真仙境'), closeTo(white.calculate('真仙境') * 3, 0.001));
     expect(totalExperience([const Entry(1, 10), white, boosted], '真仙境'),
-      (10 + white.calculate('真仙境') * 4).round());
+        (10 + white.calculate('真仙境') * 4).round());
   });
   test('屬性解鎖與日期', () {
-    final blue = AltarEntry(10, '藍', 6, 6, 0, false, eatDate: DateTime(2028, 2, 29, 12));
+    final blue =
+        AltarEntry(10, '藍', 6, 6, 0, false, eatDate: DateTime(2028, 2, 29, 12));
     expect(blue.error, isNull);
     expect(blue.detail, contains('2028/02/29'));
     expect(blue.eatDate.hour, 0);
     expect(blue.multiplier, 1);
     expect(AltarEntry(1, '紫', 11, 11, 0, false).error, isNotNull);
     expect(AltarEntry(1, '紫', 11, 11, 11, false).multiplier, greaterThan(1));
-    expect([for (final g in grades.keys) AltarEntry(1, g, 0, 0, 0, false).unlocked],
-        [1, 2, 2, 3, 3, 3]);
+    expect([
+      for (final g in grades.keys) AltarEntry(1, g, 0, 0, 0, false).unlocked
+    ], [
+      1,
+      2,
+      2,
+      3,
+      3,
+      3
+    ]);
   });
   test('六色上下界及數量', () {
     expect(AltarEntry(0, '白', 0, 0, 0, false).error, isNotNull);
@@ -55,6 +66,10 @@ void main() {
     }
   });
   testWidgets('新增化靈台直接使用主修', (tester) async {
+    tester.view.physicalSize = const Size(900, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const CalculatorApp());
     await tester.pumpAndSettle();
     Future<void> tap(String text) async {
@@ -63,6 +78,7 @@ void main() {
       await tester.tap(f);
       await tester.pumpAndSettle();
     }
+
     await tap('新增');
     await tap('化靈台');
     expect(find.text('主修 · 真仙'), findsOneWidget);
