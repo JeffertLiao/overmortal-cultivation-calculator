@@ -71,12 +71,22 @@ class SummaryCardState extends State<SummaryCard>
 
   void checkPercentage(int i) {
     final c = inputs[i];
+
+    // 允許完全清空
+    if (c.text.trim().isEmpty) {
+      return;
+    }
+
     final v = double.tryParse(c.text.trim());
+
     if (v == null || !v.isFinite) {
       c.clear();
-    } else if (v > 100 || v < 0) {
-      c.text = v > 100 ? '100' : '0';
+    } else if (v > 1000) {
+      c.text = '1000';
+    } else if (v < 0) {
+      c.text = '0';
     }
+
     setState(() {});
   }
 
@@ -155,8 +165,8 @@ class SummaryCardState extends State<SummaryCard>
                     SizedBox(width: small ? 88 : 100, child: TextField(
                       key: ValueKey(names[i]), controller: inputs[i], style: label,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: box().copyWith(suffix: const Text('%'), hintText: '0–100'),
-                      onChanged: (_) => widget.invalidate(),
+                      decoration: box().copyWith(suffix: const Text('%'), hintText: '0–1000'),
+                      onChanged: (_) { widget.invalidate(); /*setState(() {});*/ },
                       onSubmitted: (_) => checkPercentage(i),
                       onTapOutside: (_) {
                         FocusScope.of(context).unfocus();
@@ -164,6 +174,9 @@ class SummaryCardState extends State<SummaryCard>
                       },
                     )),
                   ]),
+                if ((double.tryParse(inputs[i].text) ?? 0) > 100)
+                  Text('折算後 · ${realmLabel(progressLabel(progressExp(realms[i], stages[i], double.parse(inputs[i].text))))}',
+                    style: const TextStyle(color: jade, fontSize: 13)),
               ],
               const Divider(height: 24, color: Color(0xffc9ded5)),
               Wrap(spacing: gap, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center,

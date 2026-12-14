@@ -64,9 +64,9 @@ class _HomePageState extends State<HomePage> {
     for (int i = 0; i < limits.length; i++) {
       final text = card.inputs[i].text.trim();
       final v = text.isEmpty ? 0.0 : double.tryParse(text);
-      if (v == null || !v.isFinite || v < 0 || v > 100) {
+      if (v == null || !v.isFinite || v < 0 || v > 1000) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('${paths[i]}進度請填 0～100%。')));
+            .showSnackBar(SnackBar(content: Text('${paths[i]}進度請填 0～1000%。')));
         return;
       }
       percentages.add(v);

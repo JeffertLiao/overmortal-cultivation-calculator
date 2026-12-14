@@ -22,6 +22,7 @@ class Entry implements CultivationSource {
 }
 
 class NormalEntry extends Entry {
+  final Enhancement furnace, seal;
   final int? days;
   bool get recurring => days == null;
   @override
@@ -34,6 +35,7 @@ class NormalEntry extends Entry {
   final List<bool> owned;
 
   NormalEntry({
+    this.furnace=const Enhancement(), this.seal=const Enhancement(),
     required this.days, required this.aura, required this.absorption,
     required this.bonus, required this.breaths, required this.stone,
     required this.redExp, required List<int> quantities,
@@ -49,12 +51,13 @@ class NormalEntry extends Entry {
   double get meditation => NormalCalculator.meditation(speed);
   double breathing(String realm) => NormalCalculator.breathing(realm, bonus, breaths);
   double get pills => NormalCalculator.pills(pillExp, quantities);
-  double get crystal => NormalCalculator.crystal(meditation, stone);
+  double get furnaceExp => meditation * furnace.furnaceRate;
+  double get crystal => meditation * seal.stoneRate(stone);
   double expected(int i) => NormalCalculator.expected(i, owned[i], stars[i]);
   double get relics => NormalCalculator.relics(redExp, expected(0), expected(1));
 
   double daily(String realm) => NormalCalculator.daily(
-    meditation: meditation,
+    meditation: meditation + furnaceExp,
     breathing: breathing(realm),
     pills: pills,
     crystal: crystal,

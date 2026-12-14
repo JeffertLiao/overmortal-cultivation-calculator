@@ -13,11 +13,30 @@ const stageExp = <String, List<int>>{
   '大羅境': [43727627770, 76523348599, 100354905734],
 };
 
-int remainingExp(String realm, String stage, double percent) {
-  final values = stageExp[realm.replaceAll('返虛', '返墟')]!;
+// 各修別以同一條累積經驗軸計算，跨期或跨境界都不捨棄餘量。
+int progressExp(String realm, String stage, double percent) {
+  final key = realm.replaceAll('返虛', '返墟');
   final i = phases.indexOf(stage);
-  final current = values[i] * percent.clamp(0, 100) / 100;
-  return values.skip(i).fold<int>(0, (a, b) => a + b) - current.floor();
+  return threshold(key, i) + (stageExp[key]![i] * percent.clamp(0, 1000) / 100).floor();
+}
+
+String progressLabel(int exp) {
+  for (final row in stageExp.entries) {
+    for (int i = 0; i < phases.length; i++) {
+      final cost = row.value[i];
+      if (exp < cost) {
+        final pct = (exp * 10000 ~/ cost) / 100;
+        return '${row.key}${phases[i]} ${pct.toStringAsFixed(2)}%';
+      }
+      exp -= cost;
+    }
+  }
+  return exp == 0 ? '大羅圓滿' : '大羅圓滿，另溢出 $exp 經驗';
+}
+
+int remainingExp(String realm, String stage, double percent) {
+  final gap = threshold(realm.replaceAll('返虛', '返墟'), 3) - progressExp(realm, stage, percent);
+  return gap > 0 ? gap : 0;
 }
 
 enum Goal { full, mastery, perfect, half, triple }
@@ -85,8 +104,7 @@ List<int> deficits(Goal goal, List<String> realms, List<String> stages,
     List<double> percentages) {
   final limits = requiredStages(realms.first, goal);
   return List.generate(limits.length, (i) {
-    final current = threshold(realms[i], 3) -
-        remainingExp(realms[i], stages[i], percentages[i]);
+    final current = progressExp(realms[i], stages[i], percentages[i]);
     final targetRealm = goal == Goal.mastery && i == 1
         ? previousRealm(realms.first)
         : realms.first;
