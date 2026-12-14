@@ -1,0 +1,35 @@
+{
+    "name": "一念逍遙計算器",
+    "short_name": "一念逍遙計算器",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#005640",
+    "theme_color": "#005640",
+    "description": "計算每日修為、萬妖果收益與境界達標日期。",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

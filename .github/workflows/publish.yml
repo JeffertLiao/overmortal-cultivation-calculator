@@ -1,0 +1,102 @@
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-main
+  cancel-in-progress: true
+env:
+  FLUTTER_VERSION: '3.47.9'
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build web --release --base-href /overmortal-cultivation-calculator/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build and verify APK
+        env:
+          KEY_DATA: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export ANDROID_KEY_PATH="$RUNNER_TEMP/cultivation.jks"
+          trap 'rm -f "$ANDROID_KEY_PATH"' EXIT
+          if [[ -n "$KEY_DATA" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            printf %s "$KEY_DATA" | base64 --decode > "$ANDROID_KEY_PATH"
+            echo "LABEL=正式簽署版" >> "$GITHUB_ENV"
+          elif [[ -z "$KEY_DATA" && -z "$ANDROID_KEY_PASSWORD" ]]; then
+            export PREVIEW_BUILD=true
+            export ANDROID_KEY_PASSWORD="$(openssl rand -hex 28)"
+            keytool -genkeypair -keystore "$ANDROID_KEY_PATH" -alias cultivation -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Cultivation Preview" -storepass:env ANDROID_KEY_PASSWORD -keypass:env ANDROID_KEY_PASSWORD
+            echo "LABEL=測試版（每次更新需先移除舊測試版）" >> "$GITHUB_ENV"
+          else
+            echo 'Both signing secrets must be configured together.'
+            exit 1
+          fi
+          unset KEY_DATA
+          flutter build apk --release --build-number=$((100 + GITHUB_RUN_NUMBER))
+          cp build/app/outputs/flutter-apk/app-release.apk cultivation.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs cultivation.apk
+          sha256sum cultivation.apk > SHA256SUMS.txt
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" cultivation.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "一念逍遙計算器 · $LABEL #$GITHUB_RUN_NUMBER" --notes "Android $LABEL。iPhone 請使用網頁版 https://jeffertliao.github.io/overmortal-cultivation-calculator/" --latest
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign

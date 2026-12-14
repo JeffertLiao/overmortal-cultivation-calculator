@@ -1,0 +1,249 @@
+import 'simulation.dart';
+import 'spirit_altar/page.dart';
+import 'package:flutter/material.dart';
+import 'art.dart';
+import 'normal/page.dart';
+import 'source.dart';
+
+void main() => runApp(const CalculatorApp());
+
+class CalculatorApp extends StatelessWidget {
+  const CalculatorApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: '一念逍遙計算器',
+    theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: Colors.white,
+      colorScheme: ColorScheme.fromSeed(seedColor: jade).copyWith(primary: jade)),
+    home: const HomePage(),
+  );
+}
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final items = <Entry>[];
+  final scroll = ScrollController();
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+  int? total;
+  final summary = GlobalKey<SummaryCardState>();
+  Forecast? forecast;
+  bool get hasDaily => items.whereType<NormalEntry>().any((e) => e.recurring);
+
+  void invalidate() {
+    if (forecast != null) setState(() {
+      forecast = null;
+      total = null;
+    });
+  }
+
+  void runCalculation() {
+    FocusScope.of(context).unfocus();
+    scroll.jumpTo(0);
+    if (!hasDaily) {
+      setState(() => total = sum());
+      return;
+    }
+    final card = summary.currentState!;
+    final percentages = <double>[];
+    final limits = requiredStages(mainRealm, card.goal);
+    for (int i = 0; i < limits.length; i++) {
+      final text = card.inputs[i].text.trim();
+      final v = text.isEmpty ? 0.0 : double.tryParse(text);
+      if (v == null || !v.isFinite || v < 0 || v > 100) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${paths[i]}進度請填 0～100%。')));
+        return;
+      }
+      percentages.add(v);
+    }
+    card.gaps = deficits(card.goal, card.realms, card.stages, percentages);
+    final need = card.gaps.fold<int>(0, (a, b) => a + b);
+    final result = simulate(items, mainRealm, need, DateTime.now());
+    setState(() {
+      forecast = result;
+      total = result.earned.round();
+    });
+  }
+
+
+  @override
+  void initState() {
+    super.initState();
+    total = sum();
+  }
+
+  String mainRealm = SummaryCard.defaultRealm;
+
+  int sum() => totalExperience(items, mainRealm);
+
+  void updateRealm(String realm) {
+    setState(() {
+      mainRealm = realm;
+      forecast = null;
+      if (hasDaily) { total = null; } else if (total != null) { total = sum(); }
+    });
+  }
+
+  void change(VoidCallback update) => setState(() {
+    forecast = null;
+    update();
+    total = items.isEmpty ? 0 : null;
+  });
+
+  Future<void> edit(bool altar, [int? index]) async {
+    final old = index == null ? null : items[index];
+    final result = await Navigator.push<Entry>(
+      context,
+      MaterialPageRoute<Entry>(
+        builder: (_) => altar
+            ? AltarPage(realm: mainRealm, old: old as AltarEntry?)
+            : NormalPage(realm: mainRealm, old: old as NormalEntry?),
+      ),
+    );
+    if (!mounted || result == null) return;
+    change(() {
+      if (index == null) {
+        items.add(result);
+      } else {
+        items[index] = result;
+      }
+    });
+  }
+
+  Future<void> add() async {
+    final altar = await showModalBottomSheet<bool>(
+      context: context, showDragHandle: true,
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final type in [false, true]) ListTile(
+            leading: Icon(type ? Icons.spa : Icons.self_improvement, color: jade),
+            title: Text(type ? '化靈台' : '一般修為'),
+            onTap: () => Navigator.pop(ctx, type),
+          ),
+        ])),
+    );
+    if (mounted && altar != null) await edit(altar);
+  }
+
+  Widget row(int i) {
+    final item = items[i];
+    return Padding(padding: const EdgeInsets.only(bottom: 9), child: Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xffcadbd5))),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: () => edit(item.grade != null, i),
+        child: Padding(padding: const EdgeInsets.fromLTRB(12, 10, 0, 10),
+          child: Row(children: [
+            symbol(item.grade),
+            const SizedBox(width: 12),
+            Expanded(child: LayoutBuilder(builder: (_, box) {
+              final description = Column(crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min, children: [
+                  Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                  Text(item.detail, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                ]);
+              final amount = FittedBox(fit: BoxFit.scaleDown, child: Text(
+                item is NormalEntry && item.recurring ? '需要計算' : formatExp(item.calculate(mainRealm).round()), style: const TextStyle(
+                  fontWeight: FontWeight.w800, fontSize: 17)));
+              if (box.maxWidth < 226 || MediaQuery.textScalerOf(context).scale(16) > 18) {
+                return Column(crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [description, amount]);
+              }
+              return Row(children: [Expanded(flex: 6, child: description),
+                Flexible(flex: 5, child: amount)]);
+            })),
+            PopupMenuButton<String>(
+              tooltip: '更多操作',
+              onSelected: (action) {
+                if (action == '編輯') {
+                  edit(item.grade != null, i);
+                } else if (action == '複製') {
+                  change(() => items.insert(i + 1, item));
+                } else {
+                  change(() => items.removeAt(i));
+                }
+              },
+              itemBuilder: (_) => [for (final s in ['編輯', '複製', '刪除'])
+                PopupMenuItem(value: s, child: Text(s))],
+            ),
+          ]))),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+    return Scaffold(body: SafeArea(child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 720),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(children: [
+          SizedBox(height: 60, child: Row(children: [
+            const SizedBox(width: 8),
+            const Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+              child: Text('一念逍遙計算器', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)))),
+            IconButton(tooltip: '工具選單', icon: const Icon(Icons.grid_view_rounded, color: jade, size: 28),
+              onPressed: () => showModalBottomSheet<void>(context: context,
+                showDragHandle: true, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [ListTile(
+                  leading: const Icon(Icons.calculate_outlined, color: jade),
+                  title: const Text('修為計算機'), trailing: const Icon(Icons.check, color: jade),
+                  onTap: () => Navigator.pop(ctx)),
+                  ListTile(
+                    leading: const Icon(Icons.download_outlined, color: jade),
+                    title: const Text('下載與安裝'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+                        scrollable: true,
+                        title: const Text('下載與安裝'),
+                        content: const SelectableText('複製下方網址即可取得 Android APK、網頁版與 iPhone 加入主畫面的步驟。\n\nhttps://jeffertliao.github.io/overmortal-cultivation-calculator/download/'),
+                        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('關閉'))],
+                      ));
+                    },
+                  ),
+                ])))),
+
+          ])),
+          Expanded(child: ListView.builder(
+            controller: scroll,
+            itemCount: items.length + 2 + (items.isEmpty ? 1 : 0),
+            itemBuilder: (_, index) {
+              if (index == 0) return SummaryCard(key: summary, forecast: forecast, invalidate: invalidate, onMainRealmChanged: updateRealm);
+              if (index == 1) return Padding(padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
+                child: Row(children: [
+                  const Text('待運算清單', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  const SizedBox(width: 10),
+                  Chip(label: Text('${items.length}'), backgroundColor: mint,
+                    side: BorderSide.none, visualDensity: VisualDensity.compact),
+                  const SizedBox(width: 6),
+                  Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight,
+                    child: Row(children: [Text(hasDaily ? "模擬合計  " : "合計  "), Text(total == null ? "待計算" : formatExp(total!),
+                      style: const TextStyle(color: jade, fontWeight: FontWeight.bold, fontSize: 18))]))),
+                ]));
+              if (items.isEmpty) return const Center(child: Text('點選「新增」加入第一筆修為'));
+              return row(index - 2);
+            },
+          )),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: SizedBox(
+            height: 54, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(flex: 4, child: OutlinedButton.icon(onPressed: add,
+                style: OutlinedButton.styleFrom(shape: shape, side: const BorderSide(color: jade, width: 1.5)),
+                icon: const Icon(Icons.add), label: const Text('新增', style: TextStyle(fontSize: 18)))),
+              const SizedBox(width: 12),
+              Expanded(flex: 5, child: FilledButton.icon(onPressed: runCalculation, style: FilledButton.styleFrom(shape: shape),
+                icon: const Icon(Icons.calculate_outlined), label: const Text('計算', style: TextStyle(fontSize: 18)))),
+            ]))),
+        ])),
+    ))));
+  }
+}

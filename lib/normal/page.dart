@@ -1,0 +1,213 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+import '../art.dart';
+import '../source.dart';
+import 'normal_data.dart';
+
+class NormalPage extends StatefulWidget {
+  final String realm;
+  final NormalEntry? old;
+  const NormalPage({super.key, required this.realm, this.old});
+  @override
+  State<NormalPage> createState() => _NormalPageState();
+}
+
+class _NormalPageState extends State<NormalPage> {
+  final fields = <String, TextEditingController>{};
+  late List<int> stars;
+  late List<bool> owned;
+  late String stone;
+  static const gap = SizedBox(height: 14);
+  static const bold = TextStyle(color: jade, fontWeight: FontWeight.bold, fontSize: 17);
+
+  @override
+  void initState() {
+    super.initState();
+    final o = widget.old;
+    stone = o?.stone ?? '無';
+    stars = List<int>.of(o?.stars ?? [0, 0]);
+    owned = List<bool>.of(o?.owned ?? [false, false]);
+    void init(String key, num? n) {
+      fields[key] = TextEditingController(text: n == null ? '' :
+          key == 'aura' ? n.toStringAsFixed(2) : n.toString().replaceFirst(RegExp(r'\.0$'), ''));
+    }
+    init('days', o?.days);
+    init('aura', o?.aura ?? 0);
+    init('rate', o?.absorption ?? 0);
+    init('bonus', o?.bonus ?? 100);
+    init('times', o?.breaths ?? 0);
+    init('red', o?.redExp ?? 0);
+    for (int i = 0; i < NormalData.pillColors.length; i++) {
+      init('q$i', o?.quantities[i] ?? 0);
+      init('e$i', o?.pillExp[i] ?? 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in fields.values) { c.dispose(); }
+    super.dispose();
+  }
+
+  double value(String k) => double.tryParse(fields[k]!.text.trim()) ?? 0.0;
+  NormalEntry snapshot() => NormalEntry(
+    days: int.tryParse(fields['days']!.text.trim(), radix: 10), aura: value('aura'), absorption: value('rate'),
+    bonus: value('bonus'), breaths: value('times').toInt(), stone: stone,
+    quantities: List.generate(NormalData.pillColors.length, (i) => value('q$i').toInt()),
+    pillExp: List.generate(NormalData.pillColors.length, (i) => value('e$i')),
+    redExp: value('red'), stars: stars, owned: owned,
+  );
+
+  InputDecoration decoration(String label) => InputDecoration(
+    labelText: label, isDense: true, border: const OutlineInputBorder(),
+    filled: true, fillColor: Colors.white,
+  );
+
+  Widget field(String key, String label, {String? unit}) {
+    final integer = key == 'days' || key == 'times' || key.startsWith('q');
+    void finish() {
+      final c = fields[key]!;
+      if (key == 'aura' && c.text.isNotEmpty) {
+        c.text = value(key).toStringAsFixed(2);
+      }
+    }
+    return TextField(
+      key: ValueKey(key), controller: fields[key],
+      keyboardType: TextInputType.numberWithOptions(decimal: !integer),
+      decoration: decoration(label).copyWith(suffixText: unit),
+      inputFormatters: [TextInputFormatter.withFunction((old, next) {
+        if (next.text.isEmpty) return next;
+        if (next.text.length > 15) return old;
+        final pattern = integer
+            ? (key == 'days' ? RegExp(r'^[1-9][0-9]*$') : RegExp(r'^[0-9]+$'))
+            : (key == 'aura' ? RegExp(r'^[0-9]*\.?[0-9]{0,2}$') : RegExp(r'^[0-9]*\.?[0-9]*$'));
+        return pattern.hasMatch(next.text) ? next : old;
+      })],
+      onTap: () {
+        final c = fields[key]!;
+        if (double.tryParse(c.text) == 0) {
+          c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
+        }
+      },
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => finish(),
+      onTapOutside: (_) { finish(); FocusScope.of(context).unfocus(); },
+    );
+  }
+
+  Widget pair(Widget left, Widget right, [String op = '×']) => Row(children: [
+    Expanded(child: left), Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Text(op, style: bold)), Expanded(child: right),
+  ]);
+
+  Widget section(String title, double? amount, List<Widget> body) => Container(
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xffcadbd5))),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Text(title, style: bold), const SizedBox(width: 8),
+        Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight,
+          child: Text(amount == null || !amount.isFinite ? '—' :
+              '${formatExp(amount.round())} / 天', style: bold))),
+      ]),
+      gap, ...body,
+    ]),
+  );
+
+  Widget dropdown<T>(String label, T selected, Map<T, String> options,
+      ValueChanged<T>? change) => InputDecorator(
+    decoration: decoration(label),
+    child: DropdownButtonHideUnderline(child: DropdownButton<T>(
+      isDense: true, isExpanded: true, value: selected,
+      items: [for (final e in options.entries)
+        DropdownMenuItem<T>(value: e.key, child: Text(e.value))],
+      onChanged: change == null ? null : (v) { if (v != null) change(v); },
+    )),
+  );
+
+  Widget treasure(int i, NormalEntry item) => Column(children: [
+    CheckboxListTile(contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading, title: Text(NormalData.relicNames[i]),
+      value: owned[i], onChanged: (v) => setState(() => owned[i] = v ?? false)),
+    pair(
+      dropdown<int>('星級', stars[i], {for (int n = 0; n <= 5; n++) n: '$n 星'},
+        owned[i] ? (n) => setState(() => stars[i] = n) : null),
+      TextFormField(
+        key: ValueKey('yield-$i-${item.expected(i)}'), readOnly: true,
+        initialValue: item.expected(i).toStringAsFixed(2),
+        decoration: decoration('期望顆數'),
+      ), ''),
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final m = snapshot();
+    final realm = widget.realm;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.old == null ? '新增一般修為' : '編輯一般修為')),
+      body: SafeArea(child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: Column(children: [
+          Expanded(child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Container(padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: mint, borderRadius: BorderRadius.circular(16)),
+                child: Row(children: [
+                  symbol(null), const SizedBox(width: 10),
+                  Expanded(child: Text('主修 · ${realmLabel(realm)}', style: bold)),
+                  SizedBox(width: 92, child: field('days', '天數')),
+                ])),
+              const Padding(padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('天數可留空。模擬會先依序計入有天數的項目，再以所有留空項目的每日合計持續修練。')),
+              section('打坐修練', m.meditation, [
+                pair(field('aura', '洞府靈氣'), field('rate', '吸收率', unit: '%')),
+                gap, Text('打坐修練速度  ${m.speed.toStringAsFixed(2)}'),
+              ]),
+              section('吐納', m.breathing(realm), [
+                pair(field('bonus', '吐納加乘', unit: '%'), field('times', '吐納次數')),
+                gap,
+                const Text('吐納加乘須包含基礎的 100%。例如額外加成 50%，請填 150%。'),
+              ]),
+              section('每日丹藥', m.pills, [
+                for (int i = 0; i < NormalData.pillColors.length; i++) ...[
+                  if (i > 0) gap,
+                  Row(children: [
+                    Text('${NormalData.pillColors[i]}丹  '),
+                    Expanded(child: pair(field('q$i', '數量'), field('e$i', '每顆經驗'))),
+                  ]),
+                ],
+              ]),
+              section('納靈石', m.crystal, [
+                dropdown<String>('品質', stone, {
+                  for (final e in NormalData.stoneRates.entries)
+                    e.key: '${e.key}  ·  ${(e.value * 100).round()}%',
+                }, (s) => setState(() => stone = s)),
+                gap, const Text('依每日打坐經驗計算，假設每日吃滿。'),
+              ]),
+              section('至寶紅丹', m.relics, [
+                field('red', '每顆紅丹經驗（兩件共用）'),
+                treasure(0, m), treasure(1, m),
+              ]),
+            ]),
+          )),
+          Padding(padding: const EdgeInsets.all(14), child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min, children: [
+                Text('每日 ${formatExp(m.daily(realm).round())}'),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(
+                  m.recurring ? '需要計算' : '${m.count} 天合計 ${formatExp(m.calculate(realm).round())}', style: bold)),
+              ])),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: () {
+              Navigator.pop<Entry>(context, m);
+            },
+              child: Text(widget.old == null ? '加入清單' : '儲存變更')),
+          ])),
+        ]),
+      ))),
+    );
+  }
+}
