@@ -54,7 +54,7 @@ class _HomePageState extends State<HomePage> {
   void runCalculation() {
     FocusScope.of(context).unfocus();
     scroll.jumpTo(0);
-    if (!hasDaily) {
+    if (!items.any((item) => item is NormalEntry)) {
       setState(() => total = sum());
       return;
     }
@@ -73,10 +73,11 @@ class _HomePageState extends State<HomePage> {
     }
     card.gaps = deficits(card.goal, card.realms, card.stages, percentages);
     final need = card.gaps.fold<int>(0, (a, b) => a + b);
-    final result = simulate(items, mainRealm, need, DateTime.now());
+    final result = simulate(items, mainRealm, need, DateTime.now(),
+        auxiliaryNeed: need - card.gaps.first);
     setState(() {
       forecast = result;
-      total = result.earned.round();
+      total = (hasDaily ? result.earned : result.plannedTotal).round();
     });
   }
 
@@ -94,7 +95,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       mainRealm = realm;
       forecast = null;
-      if (hasDaily) {
+      if (items.any((item) => item is NormalEntry)) {
         total = null;
       } else if (total != null) {
         total = sum();
@@ -171,6 +172,8 @@ class _HomePageState extends State<HomePage> {
                             Text(item.name,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 18)),
+                            if (forecast?.schedule[i] case final String dates)
+                              Text(dates, style: const TextStyle(color: jade, fontSize: 12)),
                             Text(item.detail,
                                 style: const TextStyle(
                                     color: Colors.black54, fontSize: 13)),
@@ -179,7 +182,7 @@ class _HomePageState extends State<HomePage> {
                           fit: BoxFit.scaleDown,
                           child: Text(
                               item is NormalEntry && item.recurring
-                                  ? '需要計算'
+                                  ? '${formatExp(item.daily(mainRealm).round())} / 天'
                                   : formatExp(
                                       item.calculate(mainRealm).round()),
                               style: const TextStyle(
@@ -314,7 +317,7 @@ class _HomePageState extends State<HomePage> {
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerRight,
                                 child: Row(children: [
-                                  Text(hasDaily ? "模擬合計  " : "合計  "),
+                                  Text(hasDaily ? "模擬合計  " : forecast == null ? "合計  " : "全期合計  "),
                                   Text(
                                       total == null ? "待計算" : formatExp(total!),
                                       style: const TextStyle(

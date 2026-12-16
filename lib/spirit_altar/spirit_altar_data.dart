@@ -3,6 +3,7 @@ class SpiritAltarData {
   // 境界列表
   static const List<String> majorRealms = [
     '人界',
+    '化神',
     '返墟',
     '合體',
     '大乘',
@@ -29,6 +30,7 @@ class SpiritAltarData {
   // 化靈台基礎經驗 (from 人界 to 大羅)
   static const List<int> spiritPurificationBaseExp = [
     65000,
+    65000,
     96000,
     130000,
     240000,
@@ -38,17 +40,4 @@ class SpiritAltarData {
     3600000,
     7020000
   ];
-
-  // 吐納基礎經驗 (from 人界 to 大羅, 人界部分套用化神)
-  /*static const List<int> baseTuna = [
-    4838,
-    7203,
-    10498,
-    13407,
-    24877,
-    46378,
-    85800,
-    159000,
-    334000
-  ];*/
 }

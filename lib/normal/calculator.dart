@@ -50,8 +50,45 @@ class NormalCalculator {
   static double crystal(double meditation, String stone) =>
       meditation * NormalData.stoneRates[stone]!;
 
-  static double expected(int index, bool owned, int stars) =>
-      owned ? NormalData.yields[index][stars] : 0.0;
+  static double dailyEnergy(int stars) =>
+      NormalData.resetEnergy + NormalData.energyPerYear[stars] * NormalData.yearsPerDay;
+
+  // 以可累積剩餘能量的長期日均計算，幻化每次固定少耗 1 能量。
+  static double beadExp(double speed, int stars, {bool transformed = false}) {
+    final cost = NormalData.beadCost[stars] - (transformed ? 1 : 0);
+    return dailyEnergy(stars) * NormalData.beadCycles[stars] * speed / cost;
+  }
+
+  static ({double energy, int cost, double multiplier, double yieldPerDay})
+  mirror(int stars, {bool transformed = false}) {
+    final spec = NormalData.mirrorByStar[stars];
+    if (spec == null) throw ArgumentError.value(stars, 'stars');
+    final energy = dailyEnergy(stars);
+    // 升星與幻化共享基礎消耗，減耗百分點先相加。
+    final discount =
+        spec.discount + (transformed ? NormalData.mirrorSkinDiscount : 0);
+    final cost = NormalData.mirrorBaseCost * (100 - discount) ~/ 100;
+    return (
+      energy: energy,
+      cost: cost,
+      multiplier: spec.multiplier,
+      yieldPerDay: energy / cost * spec.multiplier,
+    );
+  }
+
+  static double expected(
+    int index,
+    bool owned,
+    int stars, {
+    bool mirrorTransformed = false,
+  }) {
+    if (!owned) return 0;
+    return switch (index) {
+      0 => NormalData.bottleYields[stars],
+      1 => mirror(stars, transformed: mirrorTransformed).yieldPerDay,
+      _ => throw ArgumentError.value(index, 'index'),
+    };
+  }
 
   static double relics(double redExp, double bottle, double mirror) =>
       redExp * (bottle + mirror);

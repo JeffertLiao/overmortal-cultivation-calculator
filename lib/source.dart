@@ -33,8 +33,13 @@ class NormalEntry extends Entry {
   final List<int> quantities, stars;
   final List<double> pillExp;
   final List<bool> owned;
+  final bool mirrorTransformed;
+  final bool beadEnabled, beadTransformed;
+  final int beadStars;
 
   NormalEntry({
+    this.mirrorTransformed = false,
+    this.beadEnabled = false, this.beadTransformed = false, this.beadStars = 0,
     this.furnace=const Enhancement(), this.seal=const Enhancement(),
     required this.days, required this.aura, required this.absorption,
     required this.bonus, required this.breaths, required this.stone,
@@ -53,10 +58,17 @@ class NormalEntry extends Entry {
   double get pills => NormalCalculator.pills(pillExp, quantities);
   double get furnaceExp => meditation * furnace.furnaceRate;
   double get crystal => meditation * seal.stoneRate(stone);
-  double expected(int i) => NormalCalculator.expected(i, owned[i], stars[i]);
+  double expected(int i) => NormalCalculator.expected(
+      i, owned[i], stars[i], mirrorTransformed: mirrorTransformed);
   double get relics => NormalCalculator.relics(redExp, expected(0), expected(1));
 
-  double daily(String realm) => NormalCalculator.daily(
+  double get beadExp => beadEnabled
+      ? NormalCalculator.beadExp(speed, beadStars, transformed: beadTransformed)
+      : 0;
+
+  double daily(String realm) => baseDaily(realm) + beadExp;
+
+  double baseDaily(String realm) => NormalCalculator.daily(
     meditation: meditation + furnaceExp,
     breathing: breathing(realm),
     pills: pills,

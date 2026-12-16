@@ -196,12 +196,26 @@ class SummaryCardState extends State<SummaryCard>
               const SizedBox(height: 8),
               Text(realmLabel(goalHint(realm, goal)), style: const TextStyle(color: jade)),
               if (result != null) ...[
+                const SizedBox(height: 8),
+                if (result.deadline case final int n)
+                  Text('計畫共 $n 天 · 截至 ${scheduleDate(result.start, n - 1)}'),
+                if (days == 0)
+                  const Text('已達成設定目標', style: label)
+                else if (days == null)
+                  Text('未達標 · 經驗缺口 ${formatExp(result.shortfall)}',
+                      style: label.copyWith(color: const Color(0xff974624)))
+                else if (result.arrival != null)
+                  Text('預計達標日期 ${result.arrival}（第 $days 天）', style: label)
+                else
+                  Text('預計第 $days 天達標', style: label),
+                const SizedBox(height: 6),
+                Text('起始差額 ${formatExp(result.need)}'),
                 for (int i = 0; i < gaps.length; i++)
-                  Text('${names[i]} · ${gaps[i] == 0 ? "已達標" : "尚需 ${formatExp(gaps[i])}"}'),
-                const SizedBox(height: 10),
-                if (result.arrival != null) Text('預計達標日期 ${result.arrival}（今天為第 1 天）', style: label),
-                if (days == null) const Text('已排定的收益不足，且沒有後續每日收益。'),
-                Text('起始差額 ${formatExp(result.need)} · 每日持續收益 ${formatExp(result.recurring.round())}'),
+                  Text('${names[i]} · 起始缺口 ${formatExp(gaps[i])}'),
+                if (result.deadline == null)
+                  Text('每日持續收益 ${formatExp(result.recurring.round())}'),
+                if (result.afterDeadline > 0)
+                  Text('未計入計畫結束後的萬妖果 ${result.afterDeadline} 筆。'),
                 if (result.ignored > 0) Text('已略過 ${result.ignored} 筆過去日期的萬妖果。'),
               ],
             ]);

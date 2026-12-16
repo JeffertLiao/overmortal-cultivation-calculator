@@ -17,6 +17,9 @@ class _NormalPageState extends State<NormalPage> {
   final fields = <String, TextEditingController>{};
   late List<int> stars;
   late List<bool> owned;
+  late bool mirrorTransformed;
+  late bool beadEnabled, beadTransformed;
+  late int beadStars;
   late String stone;
   final enabled = [false, false],
       useAdd = [false, false],
@@ -32,6 +35,10 @@ class _NormalPageState extends State<NormalPage> {
     final o = widget.old;
     stone = o?.stone ?? '無';
     stars = List<int>.of(o?.stars ?? [0, 0]);
+    beadEnabled = o?.beadEnabled ?? false;
+    beadTransformed = o?.beadTransformed ?? false;
+    beadStars = o?.beadStars ?? 0;
+    mirrorTransformed = o?.mirrorTransformed ?? false;
     owned = List<bool>.of(o?.owned ?? [false, false]);
     void init(String key, num? n) {
       fields[key] = TextEditingController(
@@ -95,6 +102,10 @@ class _NormalPageState extends State<NormalPage> {
         redExp: value('red'),
         stars: stars,
         owned: owned,
+        mirrorTransformed: mirrorTransformed,
+        beadEnabled: beadEnabled,
+        beadTransformed: beadTransformed,
+        beadStars: beadStars,
       );
 
   InputDecoration decoration(String label) => InputDecoration(
@@ -260,6 +271,74 @@ class _NormalPageState extends State<NormalPage> {
     ]);
   }
 
+  Widget bead(NormalEntry item) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Divider(height: 22),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text('啟用逆塵珠'),
+        value: beadEnabled,
+        onChanged: (v) => setState(() => beadEnabled = v ?? false),
+      ),
+      if (beadEnabled) ...[
+        gap,
+        dropdown<int>('逆塵珠星級', beadStars,
+          {for (int n = 0; n <= 5; n++) n: '$n 星'},
+          (v) => setState(() => beadStars = v)),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('逆塵珠幻化'),
+          value: beadTransformed,
+          onChanged: (v) => setState(() => beadTransformed = v ?? false),
+        ),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: mint, borderRadius: BorderRadius.circular(12)),
+          child: Text('輔修額外收益  ${formatExp(item.beadExp.round())} / 天',
+            style: const TextStyle(color: jade, fontWeight: FontWeight.bold)),
+        ),
+      ],
+    ],
+  );
+
+  Widget mirrorDetails() {
+    final info = NormalCalculator.mirror(
+      stars[1],
+      transformed: mirrorTransformed,
+    );
+    final bonus = info.multiplier == 1 ? '' : ' × 1.15';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CheckboxListTile(
+          key: const ValueKey('mirrorTransformed'),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('雙星鏡幻化'),
+          subtitle: const Text('額外減耗 10%，與星級減耗相加'),
+          value: mirrorTransformed,
+          onChanged: (v) => setState(() => mirrorTransformed = v ?? false),
+        ),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: mint,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            '每日能量 ${info.energy.toStringAsFixed(1)} ÷ 每顆消耗 ${info.cost}$bonus'
+            ' ＝ ${info.yieldPerDay.toStringAsFixed(2)} 顆／天'
+            '${stars[1] == 5 ? "\n五星已計入 15% 不耗能效果" : ""}',
+            style: const TextStyle(color: jade),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget treasure(int i, NormalEntry item) => Column(children: [
         CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -280,6 +359,7 @@ class _NormalPageState extends State<NormalPage> {
               decoration: decoration('期望顆數'),
             ),
             ''),
+        if (i == 1 && owned[i]) mirrorDetails(),
       ]);
 
   @override
@@ -320,6 +400,7 @@ class _NormalPageState extends State<NormalPage> {
                     gap,
                     Text('打坐修練速度  ${m.speed.toStringAsFixed(2)}'),
                     upgrade(0, m),
+                    bead(m),
                   ]),
                   section('吐納', m.breathing(realm), [
                     pair(field('bonus', '吐納加乘', unit: '%'),
@@ -371,7 +452,7 @@ class _NormalPageState extends State<NormalPage> {
                           fit: BoxFit.scaleDown,
                           child: Text(
                               m.recurring
-                                  ? '需要計算'
+                                  ? '每日持續收益'
                                   : '${m.count} 天合計 ${formatExp(m.calculate(realm).round())}',
                               style: bold)),
                     ])),

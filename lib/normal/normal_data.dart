@@ -5,6 +5,7 @@ class NormalData {
   static const ticksPerDay = 10800;
   static const criticalMultiplier = 1.9;
   static const breathBase = <String, int>{
+    '化神': 4838,
     '返虛': 7203,
     '合體': 10498,
     '大乘': 13407,
@@ -26,8 +27,20 @@ class NormalData {
   static const pillColors = ['白', '綠', '藍', '紫', '金'];
   static const relicNames = ['星海瓶', '雙星鏡'];
   // 索引為星級。0～5 星。
-  static const yields = <List<double>>[
-    [1.96, 2.25, 2.54, 2.92, 3.30, 4.56],
-    [1.48, 1.71, 1.86, 2.18, 2.39, 3.12],
-  ];
+  static const bottleYields = [1.96, 2.25, 2.54, 2.92, 3.30, 4.46];
+  static const yearsPerDay = 96;
+  static const resetEnergy = 100;
+  static const energyPerYear = [1.0, 1.3, 1.6, 2.0, 2.4, 3.0];
+  static const beadCost = [10, 10, 10, 10, 10, 9];
+  static const beadCycles = [100, 120, 120, 120, 120, 120];
+  static const mirrorBaseCost = 200;
+  static const mirrorSkinDiscount = 10;
+  static const mirrorByStar = {
+    0: (discount: 0, multiplier: 1.0),
+    1: (discount: 5, multiplier: 1.0),
+    2: (discount: 5, multiplier: 1.0),
+    3: (discount: 10, multiplier: 1.0),
+    4: (discount: 10, multiplier: 1.0),
+    5: (discount: 10, multiplier: 1.15),
+  };
 }
