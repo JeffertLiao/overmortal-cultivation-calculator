@@ -6,17 +6,17 @@ import 'calculator/page.dart';
 import 'source.dart';
 
 //For OTA Test
-import 'ota/ota_version.dart';
+//import 'ota/ota_version.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // OTA Version Test Start
-  final version = await OtaVersion.getLocalVersion();
+  //final version = await OtaVersion.getLocalVersion();
 
-  debugPrint('[OTA] Version Name: ${version.versionName}');
-  debugPrint('[OTA] Build Number: ${version.buildNumber}');
-  debugPrint('[OTA] Package Name: ${version.packageName}');
+  //debugPrint('[OTA] Version Name: ${version.versionName}');
+  //debugPrint('[OTA] Build Number: ${version.buildNumber}');
+  //debugPrint('[OTA] Package Name: ${version.packageName}');
   // OTA Version Test End
 
   runApp(const CalculatorApp());
