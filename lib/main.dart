@@ -28,7 +28,7 @@ class CalculatorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: '一念逍遙計算器',
+        title: '一念逍遙-計算助手',
         theme: ThemeData(
             useMaterial3: true,
             scaffoldBackgroundColor: Colors.white,
@@ -154,7 +154,7 @@ class _HomePageState extends State<HomePage> {
           ListTile(
             leading:
                 Icon(type ? Icons.spa : Icons.self_improvement, color: jade),
-            title: Text(type ? '化靈台' : '每日修為'),
+            title: Text(type ? '萬妖果' : '每日修為'),
             onTap: () => Navigator.pop(ctx, type),
           ),
       ])),
@@ -253,7 +253,7 @@ class _HomePageState extends State<HomePage> {
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text('一念逍遙修為計算機',
+                          child: Text('修為計算機',
                               style: TextStyle(
                                   fontSize: 24, fontWeight: FontWeight.w800)))),
                   IconButton(

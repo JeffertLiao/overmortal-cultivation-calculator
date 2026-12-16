@@ -367,7 +367,7 @@ class _NormalPageState extends State<NormalPage> {
     final m = snapshot();
     final realm = widget.realm;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.old == null ? '每日修為選單' : '編輯每日修為選單')),
+      appBar: AppBar(title: Text(widget.old == null ? '新增每日修為選單' : '編輯每日修為選單')),
       body: SafeArea(
           child: Center(
               child: ConstrainedBox(

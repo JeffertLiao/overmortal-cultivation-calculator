@@ -1,6 +1,6 @@
 {
-    "name": "一念逍遙計算器",
-    "short_name": "一念逍遙計算器",
+    "name": "一念逍遙-計算助手",
+    "short_name": "一念逍遙-計算助手",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#EFF8F3",

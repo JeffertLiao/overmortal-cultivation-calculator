@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:label="一念逍遙計算器"
+        android:label="一念逍遙-計算助手"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -1,4 +1,4 @@
-# 一念逍遙計算器
+# 一念逍遙-計算助手
 
 [使用網頁版](https://jeffertliao.github.io/overmortal-cultivation-calculator/) · [下載與安裝](https://jeffertliao.github.io/overmortal-cultivation-calculator/download/) · [Android 發布紀錄](https://github.com/JeffertLiao/overmortal-cultivation-calculator/releases)
 
