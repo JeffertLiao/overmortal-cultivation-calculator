@@ -5,7 +5,22 @@ import 'art.dart';
 import 'calculator/page.dart';
 import 'source.dart';
 
-void main() => runApp(const CalculatorApp());
+//For OTA Test
+import 'ota/ota_version.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // OTA Version Test Start
+  final version = await OtaVersion.getLocalVersion();
+
+  debugPrint('[OTA] Version Name: ${version.versionName}');
+  debugPrint('[OTA] Build Number: ${version.buildNumber}');
+  debugPrint('[OTA] Package Name: ${version.packageName}');
+  // OTA Version Test End
+
+  runApp(const CalculatorApp());
+}
 
 class CalculatorApp extends StatelessWidget {
   const CalculatorApp({super.key});
