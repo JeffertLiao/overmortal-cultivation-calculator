@@ -16,7 +16,7 @@
 ## 安裝
 
 - Android 可從 [Releases](https://github.com/JeffertLiao/overmortal-cultivation-calculator/releases) 下載 cultivation.apk。測試版每次建置採用不同簽章，更新前須移除舊測試版。正式簽署版採用不同的應用程式 ID。
-- iPhone 與 iPad 請用 Safari 開啟網頁版，選擇分享 → 加入主畫面。原生 iOS 專案供開發使用，沒有提供已簽署的 IPA。
+- iPhone 與 iPad 請用 Safari 開啟網頁版，選擇分享 → 加入主畫面。也可從 Releases 取得未簽章的 cultivation.ipa，自行簽署後安裝。請參閱上方「下載與安裝」。
 
 ## 開發與部署
 
@@ -28,6 +28,6 @@ flutter test
 flutter run -d chrome
 ```
 
-在儲存庫 Settings → Pages → Source 選擇 GitHub Actions。Publish 工作流程會建置網頁、發布 Android APK 及驗證未簽署的 iOS 建置。若尚未啟用 Pages，啟用後重新執行 Publish。
+在儲存庫 Settings → Pages → Source 選擇 GitHub Actions。Publish 工作流程會建置網頁、發布 Android APK 及封裝未簽章 IPA。iOS 建置成功後可從 Actions 的 ios-unsigned 取得檔案，Android 發布成功後會附加到同一個 Release。若尚未啟用 Pages，啟用後重新執行 Publish。
 
 Android 正式發布前，在 Actions secrets 設定 ANDROID_KEYSTORE_BASE64 和 ANDROID_KEY_PASSWORD。金鑰別名為 cultivation，金鑰與金鑰庫使用相同密碼。請在本機安全備份私鑰，勿提交金鑰或密碼。若兩者皆未設定，工作流程會使用暫時金鑰建立獨立的測試版。

@@ -16,6 +16,13 @@ p{margin:8px 0 15px}small,footer{color:#456659}footer{text-align:center;margin-t
 <a class="btn" id="apk" href="https://github.com/JeffertLiao/overmortal-cultivation-calculator/releases">查看發布版本</a></section>
 <section><h2>iPhone 與 iPad</h2><p>目前提供網頁版，可從主畫面直接開啟。</p><ol>
 <li>用 Safari 開啟<a href="../">計算器</a>。</li><li>點選分享，選擇「加入主畫面」。</li><li>若有「以 Web App 打開」選項，請開啟後點「加入」。</li></ol></section>
+<section><h2>iOS 原生版 · 自行簽署</h2>
+<p>這是未簽章的 IPA，下載後無法直接點開安裝。想直接使用計算器，請選上方網頁版。</p>
+<p id="ios-status" aria-live="polite">請至 GitHub 查看可用版本。</p>
+<a class="btn" id="ipa" href="https://github.com/JeffertLiao/overmortal-cultivation-calculator/releases">查看發布版本</a>
+<ol><li>先在電腦設定 AltServer，再將 AltStore Classic 安裝到手機。請參閱 <a href="https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows">Windows</a> 或 <a href="https://faq.altstore.io/altstore-classic/how-to-install-altstore-macos">macOS</a> 教學。</li>
+<li>將 cultivation.ipa 儲存到「檔案」。在 AltStore Classic 的 My Apps 點選「＋」，選取該檔案並完成簽署與安裝。</li>
+<li>使用免費帳號時，請在 7 天內重新簽署。可在 My Apps 點選 Refresh All，並確保手機能連上 AltServer。</li></ol></section>
 <footer>非官方玩家工具 · <a href="https://github.com/JeffertLiao/overmortal-cultivation-calculator">原始碼</a></footer></main>
 <script>
 const link=document.querySelector('#apk'),note=document.querySelector('#status');
@@ -24,6 +31,15 @@ fetch('https://api.github.com/repos/JeffertLiao/overmortal-cultivation-calculato
   if(r.status===404){note.textContent='目前尚未發布 APK，請先使用網頁版。';return}
   if(!r.ok)return;
   const release=await r.json(), file=release.assets.find(a=>a.name==='cultivation.apk');
+  const ios=release.assets.find(a=>a.name==='cultivation.ipa');
+  const iosLink=document.querySelector('#ipa');
+  document.querySelector('#ios-status').textContent=ios
+    ? release.tag_name+' · '+(ios.size/1048576).toFixed(1)+' MB'
+    : '此版本尚未提供 IPA，可先使用網頁版。';
+  if(ios){
+    iosLink.href=ios.browser_download_url;
+    iosLink.textContent='下載未簽章 IPA';
+  }
   if(!file)return;
   note.textContent=release.name+' · '+(file.size/1048576).toFixed(1)+' MB · 適用於 Android 手機和平板';
   link.href=link.href+'/latest/download/cultivation.apk';link.textContent='下載 Android APK';
