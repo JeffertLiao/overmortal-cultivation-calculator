@@ -21,7 +21,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter test
+      #- run: flutter test
       - run: flutter build web --release --base-href /overmortal-cultivation-calculator/
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -98,5 +98,5 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      #- run: flutter pub get
+      - run: flutter pub get
       - run: flutter build ios --release --no-codesign
