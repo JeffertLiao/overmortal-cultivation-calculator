@@ -1,6 +1,6 @@
-import 'normal/calculator.dart';
-import 'spirit_altar/calculator.dart';
-import 'spirit_altar/spirit_altar_data.dart';
+import 'calculator/calculator.dart';
+import 'myriad_demon_fruit/calculator.dart';
+import 'myriad_demon_fruit/spirit_altar_data.dart';
 
 abstract class CultivationSource {
   String get name;
@@ -14,7 +14,7 @@ class Entry implements CultivationSource {
   const Entry(this.count, this.amount);
   String? get grade => null;
   @override
-  String get name => '一般修為';
+  String get name => '每日修為';
   @override
   String get detail => '$count 天';
   @override

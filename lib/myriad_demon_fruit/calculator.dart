@@ -112,7 +112,7 @@ class SpiritAltarCalculator {
     double surgeMulti = 1.5;
     double evSurgeMulti = 0.0;
 
-    // 1. 計算一般靈湧發生機率
+    // 1. 計算靈湧發生機率
     happen = 0.1 + ((spiritSurge > 0 ? spiritSurge - 1 : 0) ~/ 5) * 0.05;
 
     // 2. 計算靈湧倍率

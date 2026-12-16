@@ -1,8 +1,8 @@
 import 'simulation.dart';
-import 'spirit_altar/page.dart';
+import 'myriad_demon_fruit/page.dart';
 import 'package:flutter/material.dart';
 import 'art.dart';
-import 'normal/page.dart';
+import 'calculator/page.dart';
 import 'source.dart';
 
 void main() => runApp(const CalculatorApp());
@@ -139,7 +139,7 @@ class _HomePageState extends State<HomePage> {
           ListTile(
             leading:
                 Icon(type ? Icons.spa : Icons.self_improvement, color: jade),
-            title: Text(type ? '化靈台' : '一般修為'),
+            title: Text(type ? '化靈台' : '每日修為'),
             onTap: () => Navigator.pop(ctx, type),
           ),
       ])),
@@ -238,11 +238,11 @@ class _HomePageState extends State<HomePage> {
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text('一念逍遙計算器',
+                          child: Text('一念逍遙修為計算機',
                               style: TextStyle(
                                   fontSize: 24, fontWeight: FontWeight.w800)))),
                   IconButton(
-                      tooltip: '工具選單',
+                      tooltip: '選單',
                       icon: const Icon(Icons.grid_view_rounded,
                           color: jade, size: 28),
                       onPressed: () => showModalBottomSheet<void>(

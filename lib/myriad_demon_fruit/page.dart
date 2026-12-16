@@ -91,7 +91,7 @@ class _AltarPageState extends State<AltarPage> {
     final realm = widget.realm;
     const gap = SizedBox(height: 18);
     return Scaffold(
-      appBar: AppBar(title: Text(widget.old == null ? '新增化靈台' : '編輯化靈台')),
+      appBar: AppBar(title: Text(widget.old == null ? '萬妖果計算選單' : '編輯萬妖果計算選單')),
       body: SafeArea(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),
         child: ListView(padding: const EdgeInsets.all(16), children: [
