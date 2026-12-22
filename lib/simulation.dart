@@ -245,11 +245,14 @@ Forecast simulate(
     }
   }
 
+  // 經驗可先超過當期上限，已突破的階段則不可倒退。
+  int phase =
+      items.whereType<NormalEntry>().firstOrNull?.absorptionSettings.phase ?? 0;
   // 按突破、換方案、食用日分段，保留未用完的當日時間。
   while (true) {
     final path = active(0);
     final aux = active(1);
-    final phase = left.first > mid
+    final unlocked = left.first > mid
         ? 0
         : left.first > late
             ? 1
@@ -267,10 +270,42 @@ Forecast simulate(
     final entries =
         end == null ? (repeat.isEmpty ? previous : repeat) : [fixed[index]];
     previous = entries;
+    // 多筆每日修為並行時，以各筆洞府靈氣加權比較打坐速度。
+    final noAura = entries.every((e) => e.aura == 0);
+    double rateAt(int i) => entries.fold<double>(
+        0,
+        (total, e) =>
+            total +
+            (noAura ? 1 : e.aura) * e.forMain(realm, phases[i]).absorption);
+    if (entries.isEmpty) {
+      phase = unlocked;
+    } else {
+      while (phase < unlocked) {
+        if (rateAt(phase + 1) >= rateAt(phase)) {
+          phase++;
+        } else if (unlocked >= phase + 2) {
+          phase += 2;
+        } else {
+          break;
+        }
+      }
+    }
+    final holding = left.first > 0 && phase < unlocked;
+    final atFull = left.first == 0;
+    final displayPhase = atFull ? 2 : phase;
+    bool retained = false;
     double rate = 0, auxiliary = 0;
     final rates = <String>{};
     for (final item in entries) {
-      final e = item.forMain(realm, phases[phase], milestone: points);
+      var e = item.forMain(realm, phases[displayPhase], milestone: points);
+      // 轉修只改變經驗流向。保留卡境時的吸收率，與當前精進取高，不疊加。
+      if (atFull && phase < 2) {
+        final held = item.forMain(realm, phases[phase]);
+        if (held.absorption > e.absorption) {
+          e = held;
+          retained = true;
+        }
+      }
       rate += e.baseDaily(realm) - e.furnaceExp;
       auxiliary += e.furnaceExp + e.beadExp;
       final a = e.absorptionSettings;
@@ -282,8 +317,13 @@ Forecast simulate(
         ? ''
         : targetNames(realm)[points == 20 ? Goal.perfect : Goal.half]!;
     final state =
-        '${path < 0 ? "達標" : paths[path]} · ${realm.replaceAll("境", "")}${phases[phase]} ${name.replaceAll("境", "")}';
-    final line = '$state  ${rates.join("、")}';
+        '${path < 0 ? "達標" : paths[path]} · ${realm.replaceAll("境", "")}${phases[displayPhase]} ${name.replaceAll("境", "")}';
+    final note = retained
+        ? "（沿用${phases[phase]}吸收率）"
+        : holding
+            ? (phase == 0 ? "（暫緩突破，存至後期）" : "（暫緩突破，存至圓滿）")
+            : "";
+    final line = '$state  ${rates.join("、")}$note';
     if (last != line &&
         reached == null &&
         (path < 0 || end != null || repeat.isNotEmpty)) {
@@ -302,9 +342,9 @@ Forecast simulate(
     double span = stop == null ? double.infinity : stop - elapsed;
     // 主動收益只流向第一個未滿的修別，輔修收益從次修開始。
     final targets = List<double>.filled(left.length, 0);
-    targets[0] = (phase == 0
+    targets[0] = (unlocked == 0
             ? mid
-            : phase == 1
+            : unlocked == 1
                 ? late
                 : 0)
         .toDouble();
