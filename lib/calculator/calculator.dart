@@ -1,5 +1,58 @@
 import 'normal_data.dart';
 
+enum AbsorptionBuff {
+  ship('仙舟', 85),
+  demon('妖化', 70),
+  rise('奮起', 120);
+
+  final String label;
+  final double max;
+  const AbsorptionBuff(this.label, this.max);
+
+  bool available(String realm) {
+    final key = Absorption.realmKey(realm);
+    return switch (this) {
+      ship => const {'大乘','渡劫','真仙','金仙','太乙','大羅'}.contains(key),
+      demon => key == '返墟' || key == '合體',
+      rise => true,
+    };
+  }
+}
+
+enum Refinement {
+  none('無', 0, 0),
+  perfect('前一境界完美', 20, 1),
+  half('前一境界半步', 40, 2);
+
+  final String label;
+  final int points, phaseCount;
+  const Refinement(this.label, this.points, this.phaseCount);
+}
+
+class Absorption {
+  final String realm, stage;
+  final Refinement refinement;
+  final int milestone;
+  // 未勾選的增益不放入 map，勾選後可填 0。
+  final Map<AbsorptionBuff,double> buffs;
+  Absorption(this.realm, this.stage, this.refinement, Map<AbsorptionBuff,double> values, {this.milestone = 0})
+      : buffs = Map.unmodifiable(values);
+
+  static String realmKey(String r) =>
+      r.replaceFirst(RegExp(r'境$'), '').replaceAll('返虛','返墟');
+
+  int get phase => switch(stage) {
+    '前期' => 0, '中期' => 1, '後期' => 2,
+    _ => throw ArgumentError.value(stage, 'stage'),
+  };
+  double get base => NormalData.absorptionRates[realmKey(realm)]![phase];
+  int get extra => milestone > 0 ? milestone : phase < refinement.phaseCount ? refinement.points : 0;
+  double get bonus => buffs.entries.fold<double>(0, (sum, e) =>
+      e.key.available(realm) && e.value.isFinite
+          ? sum + e.value.clamp(0, e.key.max) : sum);
+  double get rate => (base + extra) * (100 + bonus) / 100;
+}
+
 class Enhancement {
   final bool enabled, useAdd, useFactor;
   final int tier;
@@ -32,10 +85,11 @@ class NormalCalculator {
 
   static double meditation(double speed) => speed * NormalData.ticksPerDay;
 
-  static double breathing(String realm, double bonus, int breaths) {
+  static double breathing(String realm, double bonus, int extraBreaths) {
     final key = realm.replaceFirst(RegExp(r'境$'), '').replaceAll('返墟', '返虛');
     final base = NormalData.breathBase[key];
     if (base == null) throw ArgumentError.value(realm, '境界');
+    final breaths = NormalData.baseBreaths + extraBreaths;
     return (bonus / 100) * base * breaths * NormalData.criticalMultiplier;
   }
 

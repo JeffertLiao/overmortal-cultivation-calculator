@@ -6,9 +6,9 @@ import 'normal_data.dart';
 import 'calculator.dart';
 
 class NormalPage extends StatefulWidget {
-  final String realm;
+  final String realm, stage;
   final NormalEntry? old;
-  const NormalPage({super.key, required this.realm, this.old});
+  const NormalPage({super.key, required this.realm, required this.stage, this.old});
   @override
   State<NormalPage> createState() => _NormalPageState();
 }
@@ -21,6 +21,8 @@ class _NormalPageState extends State<NormalPage> {
   late bool beadEnabled, beadTransformed;
   late int beadStars;
   late String stone;
+  late Refinement refinement;
+  final selectedBuffs = <AbsorptionBuff>{};
   final enabled = [false, false],
       useAdd = [false, false],
       useFactor = [false, false];
@@ -60,7 +62,13 @@ class _NormalPageState extends State<NormalPage> {
     }
     init('days', o?.days);
     init('aura', o?.aura ?? 0);
-    init('rate', o?.absorption ?? 0);
+    final saved = o?.absorptionSettings;
+    refinement = saved?.refinement ?? Refinement.none;
+    for (final buff in AbsorptionBuff.values) {
+      final amount = saved?.buffs[buff];
+      if (amount != null) selectedBuffs.add(buff);
+      init(buff.name, amount);
+    }
     init('bonus', o?.bonus ?? 100);
     init('times', o?.breaths ?? 0);
     init('red', o?.redExp ?? 0);
@@ -91,7 +99,9 @@ class _NormalPageState extends State<NormalPage> {
         seal: enhancement(1),
         days: int.tryParse(fields['days']!.text.trim(), radix: 10),
         aura: value('aura'),
-        absorption: value('rate'),
+        absorptionSettings: Absorption(widget.realm, widget.stage, refinement, {
+          for (final b in selectedBuffs) b: value(b.name),
+        }),
         bonus: value('bonus'),
         breaths: value('times').toInt(),
         stone: stone,
@@ -116,7 +126,7 @@ class _NormalPageState extends State<NormalPage> {
         fillColor: Colors.white,
       );
 
-  Widget field(String key, String label, {String? unit}) {
+  Widget field(String key, String label, {String? unit, double? maximum}) {
     final integer = key == 'days' || key == 'times' || key.startsWith('q');
     void finish() {
       final c = fields[key]!;
@@ -134,6 +144,11 @@ class _NormalPageState extends State<NormalPage> {
         TextInputFormatter.withFunction((old, next) {
           if (next.text.isEmpty) return next;
           if (next.text.length > 15) return old;
+          if (maximum != null && (double.tryParse(next.text) ?? 0) > maximum) {
+            final limit = maximum.toInt().toString();
+            return TextEditingValue(text: limit,
+                selection: TextSelection.collapsed(offset: limit.length));
+          }
           final pattern = integer
               ? (key == 'days' ? RegExp(r'^[1-9][0-9]*$') : RegExp(r'^[0-9]+$'))
               : (key == 'aura'
@@ -212,6 +227,55 @@ class _NormalPageState extends State<NormalPage> {
                 },
         )),
       );
+
+  Widget absorptionPanel(NormalEntry m) {
+    final a = m.absorptionSettings;
+    final available = AbsorptionBuff.values.where((b) => b.available(widget.realm));
+    String pct(num n) => '${n.toStringAsFixed(2)}%';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      dropdown<Refinement>('起始精進', refinement, {
+        for (final r in Refinement.values)
+          r: r == Refinement.none ? '無' : '${r.label}（+${r.points}%）',
+      }, (r) => setState(() => refinement = r)),
+      const SizedBox(height: 6),
+      Text(refinement != Refinement.none && a.extra == 0
+        ? '主修${widget.stage}不適用此精進，本次加成為 0%。'
+        : '完美僅前期生效，半步適用前期與中期。',
+        style: const TextStyle(fontSize: 13, color: jade)),
+      gap,
+      const Text('模擬時依主修階段換算吸收率，達完美、半步後自動套用 +20%、+40%，兩者不疊加。', style: TextStyle(fontSize: 13, color: jade)),
+      gap,
+      const Text('吸收率增益（可複選）', style: TextStyle(fontWeight: FontWeight.bold)),
+      Wrap(spacing: 12, children: [
+        for (final b in available)
+          FilterChip(
+            key: ValueKey('enable-${b.name}'),
+            label: Text(b.label),
+            selected: selectedBuffs.contains(b),
+            onSelected: (v) => setState(() {
+              if (v) {selectedBuffs.add(b);} else {selectedBuffs.remove(b);}
+            }),
+          ),
+      ]),
+      for (final b in available)
+        if (selectedBuffs.contains(b)) ...[
+          gap,
+          field(b.name, '${b.label}（上限 ${b.max.toInt()}%）', unit:'%', maximum:b.max),
+        ],
+      gap,
+      Container(
+        decoration: BoxDecoration(color:mint, borderRadius:BorderRadius.circular(12)),
+        padding:const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
+          const Text('（境界吸收率 ＋ 精進）×（1 ＋ 增益）', style: TextStyle(fontSize: 13, color: jade)),
+          Text('（${pct(a.base)} ＋ ${a.extra}%）×（1 ＋ ${pct(a.bonus)}）'),
+          const SizedBox(height:6),
+          Text('吸收率  ${pct(a.rate)}',style:bold),
+          Text('打坐修練速度  ${m.speed.toStringAsFixed(2)}',style:bold),
+        ]),
+      ),
+    ]);
+  }
 
   Widget upgrade(int i, NormalEntry m) {
     final furnace = i == 0;
@@ -388,25 +452,24 @@ class _NormalPageState extends State<NormalPage> {
                         const SizedBox(width: 10),
                         Expanded(
                             child:
-                                Text('主修 · ${realmLabel(realm)}', style: bold)),
+                                Text('主修 · ${realmLabel(realm)}${widget.stage}', style: bold)),
                         SizedBox(width: 92, child: field('days', '天數')),
                       ])),
                   const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Text('天數可留空。模擬會先依序計入有天數的項目，再以所有留空項目的每日合計持續修練。')),
                   section('打坐修練', m.meditation, [
-                    pair(
-                        field('aura', '洞府靈氣'), field('rate', '吸收率', unit: '%')),
+                    field('aura', '洞府靈氣'),
                     gap,
-                    Text('打坐修練速度  ${m.speed.toStringAsFixed(2)}'),
+                    absorptionPanel(m),
                     upgrade(0, m),
                     bead(m),
                   ]),
                   section('吐納', m.breathing(realm), [
                     pair(field('bonus', '吐納加乘', unit: '%'),
-                        field('times', '吐納次數')),
+                        field('times', '額外吐納次數')),
                     gap,
-                    const Text('吐納加乘須包含基礎的 100%。例如額外加成 50%，請填 150%。'),
+                    const Text('已計入每日基礎 ${NormalData.baseBreaths} 次，只需填寫額外次數。\n吐納加乘包含基礎 100%，額外加成 50% 請填 150%。'),
                   ]),
                   section('每日丹藥', m.pills, [
                     for (int i = 0; i < NormalData.pillColors.length; i++) ...[

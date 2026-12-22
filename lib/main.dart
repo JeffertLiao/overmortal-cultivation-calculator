@@ -1,3 +1,6 @@
+import 'occ/model.dart';
+import 'occ/transfer.dart';
+import 'myriad_demon_fruit/plan.dart';
 import 'simulation.dart';
 import 'myriad_demon_fruit/page.dart';
 import 'package:flutter/material.dart';
@@ -56,7 +59,59 @@ class _HomePageState extends State<HomePage> {
   int? total;
   final summary = GlobalKey<SummaryCardState>();
   Forecast? forecast;
-  bool get hasDaily => items.whereType<NormalEntry>().any((e) => e.recurring);
+  bool get fruitOnly =>
+      items.any((e) => e is FruitPlan) && !items.any((e) => e is NormalEntry);
+  bool get hasDaily =>
+      fruitOnly || items.whereType<NormalEntry>().any((e) => e.recurring);
+
+  bool transferring = false;
+  Future<void> transfer(bool importing) async {
+    if (transferring) return;
+    transferring = true;
+    void notify(String text) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(text)));
+    }
+
+    try {
+      final c = summary.currentState!;
+      if (!importing) {
+        final msg = await exportOcc(Occ(c.realms, c.stages,
+            c.inputs.map((v) => v.text).toList(), c.goal, items));
+        if (msg != null) notify(msg);
+        return;
+      }
+      final state = await importOcc(context);
+      if (!mounted || state == null) return;
+      final card = summary.currentState!;
+      FocusScope.of(context).unfocus();
+      setState(() {
+        card.realms.setAll(0, state.realms);
+        card.stages.setAll(0, state.stages);
+        for (int i = 0; i < 3; i++) {
+          card.inputs[i].text = state.percent[i];
+        }
+        card.goal = state.goal;
+        card.gaps = const [];
+        mainRealm = card.realm;
+        mainStage = card.stages.first;
+        items
+          ..clear()
+          ..addAll(state.entries);
+        forecast = null;
+        total = items.isEmpty ? 0 : null;
+      });
+      scroll.jumpTo(0);
+      notify('已匯入 ${items.length} 筆，按「計算」更新結果');
+    } on FormatException catch (e) {
+      notify(e.message);
+    } catch (_) {
+      notify('無法讀寫存檔，請檢查檔案格式或儲存位置。');
+    } finally {
+      transferring = false;
+    }
+  }
 
   void invalidate() {
     if (forecast != null)
@@ -69,7 +124,14 @@ class _HomePageState extends State<HomePage> {
   void runCalculation() {
     FocusScope.of(context).unfocus();
     scroll.jumpTo(0);
-    if (!items.any((item) => item is NormalEntry)) {
+    for (final plan in items.whereType<FruitPlan>()) {
+      if (plan.error != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(plan.error!)));
+        return;
+      }
+    }
+    if (!fruitOnly && !items.any((item) => item is NormalEntry)) {
       setState(() => total = sum());
       return;
     }
@@ -87,9 +149,8 @@ class _HomePageState extends State<HomePage> {
       percentages.add(v);
     }
     card.gaps = deficits(card.goal, card.realms, card.stages, percentages);
-    final need = card.gaps.fold<int>(0, (a, b) => a + b);
-    final result = simulate(items, mainRealm, need, DateTime.now(),
-        auxiliaryNeed: need - card.gaps.first);
+    final result =
+        simulate(items, mainRealm, card.gaps, DateTime.now(), goal: card.goal);
     setState(() {
       forecast = result;
       total = (hasDaily ? result.earned : result.plannedTotal).round();
@@ -106,11 +167,19 @@ class _HomePageState extends State<HomePage> {
 
   int sum() => totalExperience(items, mainRealm);
 
-  void updateRealm(String realm) {
+  String mainStage = phases.first;
+
+  void updateRealm(String realm, String stage) {
     setState(() {
       mainRealm = realm;
+      mainStage = stage;
+      for (int i = 0; i < items.length; i++) {
+        final entry = items[i];
+        if (entry is FruitPlan) items[i] = entry.forRealm(realm);
+        if (entry is NormalEntry) items[i] = entry.forMain(realm, stage);
+      }
       forecast = null;
-      if (items.any((item) => item is NormalEntry)) {
+      if (fruitOnly || items.any((item) => item is NormalEntry)) {
         total = null;
       } else if (total != null) {
         total = sum();
@@ -130,8 +199,12 @@ class _HomePageState extends State<HomePage> {
       context,
       MaterialPageRoute<Entry>(
         builder: (_) => altar
-            ? AltarPage(realm: mainRealm, old: old as AltarEntry?)
-            : NormalPage(realm: mainRealm, old: old as NormalEntry?),
+            ? AltarPage(
+                realm: mainRealm,
+                old: old is FruitPlan ? old.initial : old as AltarEntry?,
+                plan: old is FruitPlan ? old : null)
+            : NormalPage(
+                realm: mainRealm, stage: mainStage, old: old as NormalEntry?),
       ),
     );
     if (!mounted || result == null) return;
@@ -188,7 +261,9 @@ class _HomePageState extends State<HomePage> {
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 18)),
                             if (forecast?.schedule[i] case final String dates)
-                              Text(dates, style: const TextStyle(color: jade, fontSize: 12)),
+                              Text(dates,
+                                  style: const TextStyle(
+                                      color: jade, fontSize: 12)),
                             Text(item.detail,
                                 style: const TextStyle(
                                     color: Colors.black54, fontSize: 13)),
@@ -196,13 +271,18 @@ class _HomePageState extends State<HomePage> {
                       final amount = FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                              item is NormalEntry && item.recurring
-                                  ? '${formatExp(item.daily(mainRealm).round())} / 天'
-                                  : formatExp(
-                                      item.calculate(mainRealm).round()),
+                              item is FruitPlan
+                                  ? item.error != null
+                                      ? "請編輯"
+                                      : item.weeklyLabel(mainRealm)
+                                  : item is NormalEntry && item.recurring
+                                      ? '${formatExp(item.daily(mainRealm).round())} / 天'
+                                      : formatExp(
+                                          item.calculate(mainRealm).round()),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w800, fontSize: 17)));
-                      if (box.maxWidth < 226 ||
+                      if (item is FruitPlan ||
+                          box.maxWidth < 226 ||
                           MediaQuery.textScalerOf(context).scale(16) > 18) {
                         return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,9 +344,10 @@ class _HomePageState extends State<HomePage> {
                           context: context,
                           showDragHandle: true,
                           builder: (ctx) => SafeArea(
-                                  child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
+                                  child: SingleChildScrollView(
+                                      child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
                                     ListTile(
                                         leading: const Icon(
                                             Icons.calculate_outlined,
@@ -275,6 +356,20 @@ class _HomePageState extends State<HomePage> {
                                         trailing: const Icon(Icons.check,
                                             color: jade),
                                         onTap: () => Navigator.pop(ctx)),
+                                    for (final importing in [true, false])
+                                      ListTile(
+                                          leading: Icon(
+                                              importing
+                                                  ? Icons.file_open_outlined
+                                                  : Icons.save_alt,
+                                              color: jade),
+                                          title: Text(importing
+                                              ? '匯入設定 (.occ)'
+                                              : '匯出設定 (.occ)'),
+                                          onTap: () {
+                                            Navigator.pop(ctx);
+                                            transfer(importing);
+                                          }),
                                     ListTile(
                                       leading: const Icon(
                                           Icons.download_outlined,
@@ -299,7 +394,7 @@ class _HomePageState extends State<HomePage> {
                                                 ));
                                       },
                                     ),
-                                  ])))),
+                                  ]))))),
                 ])),
             Expanded(
                 child: ListView.builder(
@@ -332,7 +427,11 @@ class _HomePageState extends State<HomePage> {
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerRight,
                                 child: Row(children: [
-                                  Text(hasDaily ? "模擬合計  " : forecast == null ? "合計  " : "全期合計  "),
+                                  Text(hasDaily
+                                      ? "模擬合計  "
+                                      : forecast == null
+                                          ? "合計  "
+                                          : "全期合計  "),
                                   Text(
                                       total == null ? "待計算" : formatExp(total!),
                                       style: const TextStyle(

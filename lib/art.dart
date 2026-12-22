@@ -39,7 +39,7 @@ Widget symbol(String? grade) => ClipRRect(
 class SummaryCard extends StatefulWidget {
   final Forecast? forecast;
   final VoidCallback invalidate;
-  final ValueChanged<String>? onMainRealmChanged;
+  final void Function(String realm, String stage)? onMainRealmChanged;
   static const defaultRealm = '真仙境';
   const SummaryCard({super.key, required this.forecast, required this.invalidate,
       this.onMainRealmChanged});
@@ -157,11 +157,14 @@ class SummaryCardState extends State<SummaryCard>
                         realms[i] = s;
                         if (i == 0) {
                           goal = Goal.full;
-                          widget.onMainRealmChanged?.call(s);
+                          widget.onMainRealmChanged?.call(s, stages[0]);
                         }
                       }),
                     menu('${names[i]}階段', stages[i], phases,
-                      small ? 69 : 86, (s) => stages[i] = s),
+                      small ? 69 : 86, (s) {
+                        stages[i] = s;
+                        if (i == 0) widget.onMainRealmChanged?.call(realms[0], s);
+                      }),
                     SizedBox(width: small ? 88 : 100, child: TextField(
                       key: ValueKey(names[i]), controller: inputs[i], style: label,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -212,8 +215,17 @@ class SummaryCardState extends State<SummaryCard>
                 Text('起始差額 ${formatExp(result.need)}'),
                 for (int i = 0; i < gaps.length; i++)
                   Text('${names[i]} · 起始缺口 ${formatExp(gaps[i])}'),
-                if (result.deadline == null)
-                  Text('每日持續收益 ${formatExp(result.recurring.round())}'),
+                if (result.deadline == null && result.recurring > 0)
+                  Text('末段每日收益 ${formatExp(result.recurring.round())}'),
+                if (result.changes.isNotEmpty)
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('修練順序與吸收率', style: TextStyle(color: jade)),
+                    children: [
+                      for (final line in result.changes)
+                        Align(alignment: Alignment.centerLeft, child: Text(line)),
+                    ],
+                  ),
                 if (result.afterDeadline > 0)
                   Text('未計入計畫結束後的萬妖果 ${result.afterDeadline} 筆。'),
                 if (result.ignored > 0) Text('已略過 ${result.ignored} 筆過去日期的萬妖果。'),

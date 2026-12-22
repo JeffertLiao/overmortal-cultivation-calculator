@@ -27,7 +27,9 @@ class NormalEntry extends Entry {
   bool get recurring => days == null;
   @override
   String get detail => recurring ? '每日修為' : '$days 天';
-  final double aura, absorption, bonus, redExp;
+  final double aura, bonus, redExp;
+  final Absorption absorptionSettings;
+  double get absorption => absorptionSettings.rate;
   final int breaths;
   final String stone;
   final List<int> quantities, stars;
@@ -41,7 +43,7 @@ class NormalEntry extends Entry {
     this.mirrorTransformed = false,
     this.beadEnabled = false, this.beadTransformed = false, this.beadStars = 0,
     this.furnace=const Enhancement(), this.seal=const Enhancement(),
-    required this.days, required this.aura, required this.absorption,
+    required this.days, required this.aura, required this.absorptionSettings,
     required this.bonus, required this.breaths, required this.stone,
     required this.redExp, required List<int> quantities,
     required List<double> pillExp, required List<bool> owned,
@@ -51,6 +53,16 @@ class NormalEntry extends Entry {
        owned = List.unmodifiable(owned),
        stars = List.unmodifiable(stars),
        super(days ?? 0, 0);
+
+  NormalEntry forMain(String realm, String stage, {int milestone = 0}) => NormalEntry(
+    absorptionSettings: Absorption(realm, stage, absorptionSettings.refinement,
+        absorptionSettings.buffs, milestone: milestone),
+    days: days, aura: aura, bonus: bonus, breaths: breaths, stone: stone,
+    redExp: redExp, quantities: quantities, pillExp: pillExp, owned: owned,
+    stars: stars, mirrorTransformed: mirrorTransformed, furnace: furnace,
+    seal: seal, beadEnabled: beadEnabled, beadStars: beadStars,
+    beadTransformed: beadTransformed,
+  );
 
   double get speed => NormalCalculator.speed(aura, absorption);
   double get meditation => NormalCalculator.meditation(speed);

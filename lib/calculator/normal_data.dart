@@ -1,8 +1,22 @@
 class NormalData {
+  // 各階段以百分點記錄，前期、中期、後期。
+  static const absorptionRates = <String, List<double>>{
+    '化神': [31.7, 35.8, 40],
+    '返墟': [50, 65, 80],
+    '合體': [85, 90, 95],
+    '大乘': [130, 160, 180],
+    '渡劫': [200, 220, 240],
+    '真仙': [260, 280, 300],
+    '金仙': [400, 420, 440],
+    '太乙': [500, 520, 540],
+    '大羅': [620, 660, 700],
+  };
+
   static const tiers = ['2星', '3星', '4星', '5星', '覺醒'];
   static const furnaceRates = [7, 11, 15, 19, 20];
   static const sealRates = [17, 26, 36, 46, 50];
   static const ticksPerDay = 10800;
+  static const baseBreaths = 12;
   static const criticalMultiplier = 1.9;
   static const breathBase = <String, int>{
     '化神': 4838,
