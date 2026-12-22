@@ -77,8 +77,10 @@ class _HomePageState extends State<HomePage> {
     try {
       final c = summary.currentState!;
       if (!importing) {
-        final msg = await exportOcc(Occ(c.realms, c.stages,
-            c.inputs.map((v) => v.text).toList(), c.goal, items));
+        final msg = await exportOcc(
+            context,
+            Occ(c.realms, c.stages, c.inputs.map((v) => v.text).toList(),
+                c.goal, items));
         if (msg != null) notify(msg);
         return;
       }

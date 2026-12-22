@@ -1,10 +1,11 @@
+import 'save_dialogs.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
 import 'model.dart';
 import 'store_io.dart' if (dart.library.js_interop) 'store_web.dart' as store;
 
-Future<String?> exportOcc(Occ occ) async {
+Future<String?> exportOcc(BuildContext context, Occ occ) async {
   final data = occ.encode();
   check(utf8.encode(data).length <= limit);
   Occ.decode(data);
@@ -13,7 +14,14 @@ Future<String?> exportOcc(Occ occ) async {
       .replaceAll(':', '-')
       .replaceAll('T', '_')
       .replaceAll('.', '-');
-  return store.save('一念小助手-修為_$stamp.occ', data);
+  if (store.mobile) {
+    final names = await store.listSaves();
+    if (!context.mounted) return null;
+    final name = await askName(context, '修為_$stamp', names);
+    if (name == null) return null;
+    return store.save(name, data);
+  }
+  return store.save('修為_$stamp.occ', data);
 }
 
 Future<Occ?> importOcc(BuildContext context) async {
@@ -21,25 +29,7 @@ Future<Occ?> importOcc(BuildContext context) async {
   if (store.mobile) {
     final names = await store.listSaves();
     if (!context.mounted) return null;
-    final name = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-                title: const Text(folder),
-                content: SizedBox(
-                    width: 420,
-                    child: names.isEmpty
-                        ? const Text('尚無存檔，請先匯出設定。')
-                        : ListView.builder(
-                            shrinkWrap: true,
-                            itemCount: names.length,
-                            itemBuilder: (_, i) => ListTile(
-                                title: Text(names[i]),
-                                onTap: () => Navigator.pop(ctx, names[i])))),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('取消'))
-                ]));
+    final name = await chooseSave(context, names, store.deleteSave);
     if (name == null) return null;
     data = await store.loadSave(name);
   } else {

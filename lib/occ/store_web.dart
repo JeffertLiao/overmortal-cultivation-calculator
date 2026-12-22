@@ -43,3 +43,5 @@ Future<String?> save(String name, String data) async {
       const Duration(seconds: 30), () => web.URL.revokeObjectURL(url));
   return '已交給瀏覽器下載，儲存位置依瀏覽器設定';
 }
+
+Future<void> deleteSave(String name) => throw UnsupportedError('web');

@@ -19,15 +19,28 @@ Future<List<String>> listSaves() async {
   return files..sort((a, b) => b.compareTo(a));
 }
 
-Future<String> loadSave(String name) async {
+Future<File> existingSave(String name) async {
   check(!name.contains('/') && !name.contains('\\') && name.endsWith('.occ'));
   final file = File('${(await local()).path}/$name');
+  check(await FileSystemEntity.type(file.path, followLinks: false) ==
+      FileSystemEntityType.file);
+  return file;
+}
+
+Future<void> deleteSave(String name) async {
+  final file = await existingSave(name);
+  await file.delete();
+}
+
+Future<String> loadSave(String name) async {
+  final file = await existingSave(name);
   check(await file.length() <= limit);
   return file.readAsString();
 }
 
 Future<String?> save(String name, String data) async {
   if (mobile) {
+    check(!name.contains('/') && !name.contains('\\') && name.endsWith('.occ'));
     final dir = await local();
     final f = File('${dir.path}/$name');
     final temp = File('${f.path}.tmp');
