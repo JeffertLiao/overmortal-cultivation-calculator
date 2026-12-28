@@ -1,3 +1,4 @@
+import 'calculator/normal_data.dart';
 import 'boat.dart';
 import 'calculator/calculator.dart';
 import 'myriad_demon_fruit/calculator.dart';
@@ -28,6 +29,17 @@ class NormalEntry extends Entry {
       meditation + crystal + furnaceExp + breathing(realm);
   double get sitting => meditation + crystal + furnaceExp + beadExp;
   double other(String realm) => breathing(realm) + pills + relics;
+  // 固定期望產量的星海瓶於重置計入。雙星鏡與逆塵珠分開計入自然恢復及重置能量。
+  double get mirrorFlow =>
+      redExp *
+      expected(1) *
+      (1 - NormalData.resetEnergy / NormalCalculator.dailyEnergy(stars[1]));
+  double get beadReset =>
+      beadExp *
+      NormalData.resetEnergy /
+      NormalCalculator.dailyEnergy(beadStars);
+  double get shipFlow => meditation + crystal + furnaceExp;
+  double resetIncome(String realm) => other(realm) - mirrorFlow;
   final Enhancement furnace, seal;
   final int? days;
   bool get recurring => days == null;
@@ -138,11 +150,15 @@ class AltarEntry extends Entry {
   final int cultivation, quality, surge;
   final bool maxRealm;
 
+  final int? minute;
+  String get timeLabel => minute == null
+      ? dateLabel
+      : '$dateLabel ${(minute! ~/ 60).toString().padLeft(2, "0")}:${(minute! % 60).toString().padLeft(2, "0")}';
   final DateTime eatDate;
 
   AltarEntry(int quantity, this.grade, this.cultivation, this.quality,
       this.surge, this.maxRealm,
-      {DateTime? eatDate})
+      {DateTime? eatDate, this.minute})
       : eatDate = dateOnly(eatDate ?? DateTime.now()),
         super(quantity, 0);
 
@@ -154,7 +170,7 @@ class AltarEntry extends Entry {
   @override
   String get name => '化靈台';
   @override
-  String get detail => '${grade}色 · 萬妖果 $count 顆\n食用日期 $dateLabel';
+  String get detail => '${grade}色 · 萬妖果 $count 顆\n食用時間 $timeLabel';
 
   String? get error {
     if (count <= 0) return '萬妖果數量須大於 0';

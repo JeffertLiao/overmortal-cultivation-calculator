@@ -1,3 +1,4 @@
+import 'game_clock.dart';
 import 'dart:math' as math;
 
 // 索引 0 為 1 → 2，每筆為單級消耗。
@@ -212,16 +213,18 @@ class BoatState {
 }
 
 class DailyStats {
+  double nonSitting = 0;
   double duration = 0, meditation = 0, bonus = 0;
   final details = <String>[];
   int? lastLevel;
-  void add(double elapsed, double span, double daily, BoatState? boat) {
+  void add(DateTime base, double elapsed, double span, double daily,
+      BoatState? boat) {
     duration += span;
     meditation += daily * span;
     if (boat == null) return;
     bonus += span * boat.bonus;
     if (lastLevel != boat.level && details.length < 120) {
-      details.add('第 ${elapsed.floor() + 1} 天 · ${boatLabel(boat.level)}');
+      details.add('${atDay(base, elapsed)} · ${boatLabel(boat.level)}');
     }
     lastLevel = boat.level;
   }

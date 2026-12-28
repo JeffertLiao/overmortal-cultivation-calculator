@@ -1,3 +1,4 @@
+import '../game_clock.dart';
 import '../boat.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -8,10 +9,14 @@ import 'calculator.dart';
 
 class NormalPage extends StatefulWidget {
   final String realm, stage;
+  final DateTime? start;
+  final bool usedToday;
   final BoatConfig? shared;
   final NormalEntry? old;
   const NormalPage(
       {super.key,
+      this.start,
+      this.usedToday = true,
       required this.realm,
       required this.stage,
       this.old,
@@ -21,6 +26,7 @@ class NormalPage extends StatefulWidget {
 }
 
 class _NormalPageState extends State<NormalPage> {
+  late final DateTime origin = widget.start ?? DateTime.now();
   final fields = <String, TextEditingController>{};
   late List<int> stars;
   late List<bool> owned;
@@ -72,7 +78,7 @@ class _NormalPageState extends State<NormalPage> {
         o.boat == null &&
         o.absorptionSettings.buffs.containsKey(AbsorptionBuff.ship);
     init('boatLevel', ship?.level ?? 1);
-    init('boatDay', ship?.day ?? DateTime.now().weekday);
+    init('boatDay', ship?.day ?? gameDay(origin).weekday);
     init('boatXp', ship?.xp);
     weekly = ship?.weekly ?? true;
     claimed = ship?.claimed ?? false;
@@ -267,6 +273,10 @@ class _NormalPageState extends State<NormalPage> {
     if (level < 1 || level > costs.length + 1)
       return '仙舟等級請填 1～${costs.length + 1}';
     if (day < 1 || day > 56) return '賽季日請填 1～56';
+    if ((day - 1) % 7 + 1 != gameDay(origin).weekday)
+      return '每日 08:00 換日，請填 ${[
+        for (int i = gameDay(origin).weekday; i <= 56; i += 7) i
+      ].join("、")} 其中一天';
     if (level <= costs.length && value('boatXp') >= costs[level - 1])
       return '本級經驗須小於 ${formatExp(costs[level - 1])}';
     return null;
@@ -292,7 +302,8 @@ class _NormalPageState extends State<NormalPage> {
       ] else ...[
         pair(field('boatLevel', '仙舟等級'), field('boatDay', '賽季第幾日'), ''),
         const SizedBox(height: 6),
-        Text('1～${costs.length + 1} 級 · 每期 56 天，第 1 天為週一。所有啟用仙舟的方案共用起始進度。',
+        Text(
+            '1～${costs.length + 1} 級 · 每期 56 天，第 1 天從週一 08:00 開始。所有啟用仙舟的方案共用起始進度。',
             style: const TextStyle(fontSize: 13, color: jade)),
         if (key == '太乙' || key == '大羅')
           Text('升級經驗暫估為金仙 × ${key == "太乙" ? "1.8" : "3.24"}'),
@@ -303,14 +314,14 @@ class _NormalPageState extends State<NormalPage> {
         CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
-            title: Text('每週一領取 ${formatExp(boatGift(realm))} 仙舟經驗'),
+            title: Text('每週一 08:00 領取 ${formatExp(boatGift(realm))} 仙舟經驗'),
             value: weekly,
             onChanged: (v) => setState(() => weekly = v!)),
         if (weekly && day % 7 == 1)
           CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text('今天已領取，起始進度已包含獎勵'),
+              title: const Text('本週一已領取，起始進度已包含獎勵'),
               value: claimed,
               onChanged: (v) => setState(() => claimed = v!)),
         if (boatError != null)
@@ -356,17 +367,21 @@ class _NormalPageState extends State<NormalPage> {
   List<Widget> preview(NormalEntry m) {
     final b = BoatState(m.boat!, widget.realm);
     final rows = <Widget>[];
-    double t = 0;
+    double t = gameFraction(origin);
+    double reset = widget.usedToday ? 1 : t;
     int last = 0;
     while (t < 57 - day) {
+      if (t >= reset) {
+        b.advance(t, m.breathing(widget.realm));
+        reset = t.floor() + 1.0;
+      }
       if (last != b.level)
-        rows.add(Text('第 ${day + t.floor()} 天 · ${boatLabel(b.level)}'));
+        rows.add(Text('${atDay(resetAt(origin), t)} · ${boatLabel(b.level)}'));
       last = b.level;
       if (b.capped) break;
-      final speed = m
-          .forMain(widget.realm, widget.stage, shipRate: b.bonus)
-          .shipExperience(widget.realm);
-      final span = b.next(t, speed);
+      final speed =
+          m.forMain(widget.realm, widget.stage, shipRate: b.bonus).shipFlow;
+      final span = b.next(t, speed).clamp(0.0, reset - t).toDouble();
       t += span;
       b.advance(t, speed * span);
     }
@@ -624,7 +639,8 @@ class _NormalPageState extends State<NormalPage> {
                       ])),
                   const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text('天數可留空。模擬會先依序計入有天數的項目，再以所有留空項目的每日合計持續修練。')),
+                      child: Text(
+                          '每日 08:00 換日，首日算到下次重置。天數可留空。模擬會先依序計入有天數的項目，再以所有留空項目的每日合計持續修練。')),
                   section('打坐修練', m.meditation, [
                     field('aura', '洞府靈氣'),
                     gap,
@@ -636,7 +652,8 @@ class _NormalPageState extends State<NormalPage> {
                     pair(field('bonus', '吐納加乘', unit: '%'),
                         field('times', '額外吐納次數')),
                     gap,
-                    const Text('已計入每日基礎 ${NormalData.baseBreaths} 次，只需填寫額外次數。\n吐納加乘已包含基礎100%，直接填入額外加乘即可。'),
+                    const Text(
+                        '已計入每日基礎 ${NormalData.baseBreaths} 次，只需填寫額外次數。\n吐納加乘已包含基礎100%，直接填入額外加乘即可。'),
                   ]),
                   section('每日丹藥', m.pills, [
                     for (int i = 0; i < NormalData.pillColors.length; i++) ...[
@@ -682,8 +699,8 @@ class _NormalPageState extends State<NormalPage> {
                       FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                              automatic
-                                  ? "動態收益請於首頁計算"
+                              automatic || !m.recurring
+                                  ? "實際收益請於首頁計算"
                                   : m.recurring
                                       ? '每日持續收益'
                                       : '${m.count} 天合計 ${formatExp(m.calculate(realm).round())}',

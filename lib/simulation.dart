@@ -1,3 +1,4 @@
+import 'game_clock.dart';
 import 'boat.dart';
 import 'dart:collection';
 import 'source.dart';
@@ -147,16 +148,20 @@ class Forecast {
   final double recurring;
   final int ignored;
   final DateTime start;
-  String? get arrival {
-    final n = days;
-    if (n == null || n > 2900000) return null;
-    final date = start.add(Duration(days: n == 0 ? 0 : n - 1));
-    return date.toIso8601String().split('T').first.replaceAll('-', '/');
+  final int? minutes;
+  String get waitLabel {
+    if (minutes == null) return '—';
+    final h = (minutes! + 59) ~/ 60;
+    return h >= 24 ? '${h ~/ 24} 天 ${h % 24} 小時' : '$h 小時';
   }
 
+  String? get arrival => minutes == null || minutes! > 2900000 * 1440
+      ? null
+      : stamp(start.add(Duration(minutes: minutes!)));
   const Forecast(this.days, this.earned, this.need, this.recurring,
       this.ignored, this.start,
-      {this.stats = const {},
+      {this.minutes,
+      this.stats = const {},
       this.deadline,
       this.afterDeadline = 0,
       this.plannedTotal = 0,
@@ -168,10 +173,19 @@ DateTime calendarDate(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
 Forecast simulate(
     List<Entry> items, String realm, List<int> gaps, DateTime start,
-    {Goal goal = Goal.full}) {
+    {Goal goal = Goal.full, bool usedToday = true}) {
   final need = gaps.reduce((a, b) => a + b);
-  final today = calendarDate(start);
-  final fruit = SplayTreeMap<int, double>();
+  final today = gameDay(start);
+  final base = resetAt(start);
+  final initial = gameFraction(start);
+  double elapsed = initial;
+  double nextReset = usedToday ? 1 : initial;
+  double when(AltarEntry a) =>
+      (calendarDate(a.eatDate).difference(today).inDays * 1440 +
+          (a.minute ?? 480) -
+          480) /
+      1440;
+  final fruit = SplayTreeMap<double, double>();
   final stats = <int, DailyStats>{};
   final config = items
       .whereType<NormalEntry>()
@@ -193,10 +207,11 @@ Forecast simulate(
     if (item.recurring) {
       ongoing.add(index);
     } else {
-      final first = scheduleDate(today, duration);
+      final first =
+          duration == 0 ? stamp(wall(start)) : atDay(base, duration.toDouble());
       duration += item.count;
-      final last = scheduleDate(today, duration - 1);
-      schedule[index] = item.count == 1 ? first : '$first ～ $last';
+      final last = atDay(base, duration.toDouble());
+      schedule[index] = '$first ～ $last';
 
       fixedIds.add(index);
       fixed.add(item);
@@ -204,31 +219,38 @@ Forecast simulate(
   }
   final deadline = ongoing.isEmpty && duration > 0 ? duration : null;
   for (final index in ongoing) {
-    schedule[index] = '${scheduleDate(today, duration)} 起';
+    schedule[index] =
+        '${duration == 0 ? stamp(wall(start)) : atDay(base, duration.toDouble())} 起';
   }
-  final weekly = <int, double>{};
+  final weekly = <double, double>{};
+  final unclaimed = <AltarEntry>{};
   final meals = items.whereType<AltarEntry>().toList();
   for (final plan in items.whereType<FruitPlan>()) {
     meals.addAll(plan.meals);
+    if (!plan.claimed && plan.start == today) unclaimed.addAll(plan.meals);
     for (final weekday in [DateTime.wednesday, DateTime.sunday]) {
       final entry = plan.weekly(weekday, today);
       if (entry.count == 0) continue;
-      final day = calendarDate(entry.eatDate).difference(today).inDays + 1;
-      if (deadline != null && day > deadline) continue;
+      var day = when(entry);
+      if (day < initial) day += 7;
+      if (deadline != null && day >= deadline) continue;
       final value = entry.calculate(realm);
       weekly[day] = (weekly[day] ?? 0) + value;
       fruit[day] = (fruit[day] ?? 0) + value;
-      if (deadline != null) planned += value * (1 + (deadline - day) ~/ 7);
+      if (deadline != null) planned += value * (((deadline - day) / 7).ceil());
     }
   }
   for (final item in meals) {
-    final offset = calendarDate(item.eatDate).difference(today).inDays;
-    if (offset < 0) {
-      ignored++;
-      continue;
+    var day = when(item);
+    if (day < initial) {
+      if ((item.minute == null && day == 0) || unclaimed.contains(item)) {
+        day = initial;
+      } else {
+        ignored++;
+        continue;
+      }
     }
-    final day = offset + 1;
-    if (deadline != null && day > deadline) {
+    if (deadline != null && day >= deadline) {
       afterDeadline++;
       continue;
     }
@@ -244,7 +266,7 @@ Forecast simulate(
   final changes = <String>[];
   final repeat = ongoing.map((i) => items[i] as NormalEntry).toList();
   int? reached = need == 0 ? 0 : null;
-  double elapsed = 0;
+  int? minutes = need == 0 ? 0 : null;
   int index = 0;
   int? end = fixed.isEmpty ? null : fixed.first.count;
   List<NormalEntry> previous = const [];
@@ -264,6 +286,19 @@ Forecast simulate(
       items.whereType<NormalEntry>().firstOrNull?.absorptionSettings.phase ?? 0;
   // 按突破、換方案、食用日分段，保留未用完的當日時間。
   while (true) {
+    // 同一時刻的果子先入帳，再按新的主修階段計算當日重置。
+    if (fruit.isNotEmpty && fruit.firstKey()! <= elapsed + 1e-10) {
+      final key = fruit.firstKey()!;
+      credit(fruit.remove(key)!, 0);
+      final w = weekly.remove(key);
+      final next = ((key + 7) * 1440).round() / 1440;
+      if (w != null &&
+          active(0) >= 0 &&
+          (deadline == null || next < deadline)) {
+        weekly[next] = (weekly[next] ?? 0) + w;
+        fruit[next] = (fruit[next] ?? 0) + w;
+      }
+    }
     final path = active(0);
     final aux = active(1);
     final unlocked = left.first > mid
@@ -331,14 +366,38 @@ Forecast simulate(
         }
       }
       adjusted.add(e);
-      if (e.boat != null) shipSpeed += e.shipExperience(realm);
-      rate += e.baseDaily(realm) - e.furnaceExp;
-      auxiliary += e.furnaceExp + e.beadExp;
+      if (e.boat != null) shipSpeed += e.shipFlow;
+      rate += e.meditation + e.crystal + e.mirrorFlow;
+      auxiliary += e.furnaceExp + e.beadExp - e.beadReset;
       final a = e.absorptionSettings;
       rates.add('${a.base}% ＋ ${a.extra}% → ${a.rate.toStringAsFixed(2)}%');
     }
-    if (end == null && repeat.isNotEmpty && path >= 0)
-      recurring = rate + (aux >= 0 ? auxiliary : 0);
+    if (end == null && repeat.isNotEmpty && path >= 0) {
+      recurring = adjusted.fold<double>(
+          0,
+          (v, e) =>
+              v + e.daily(realm) - (aux < 0 ? e.furnaceExp + e.beadExp : 0));
+    }
+    if (ids.isNotEmpty &&
+        elapsed + 1e-10 >= nextReset &&
+        (path >= 0 || end != null)) {
+      double gain = 0, extra = 0, ship = 0;
+      for (int j = 0; j < ids.length; j++) {
+        final e = adjusted[j];
+        gain += e.resetIncome(realm);
+        extra += e.beadReset;
+        if (e.boat != null) ship += e.breathing(realm);
+        final stat = stats[ids[j]] ??= DailyStats();
+        stat.nonSitting += e.resetIncome(realm);
+        stat.meditation += e.beadReset;
+      }
+      credit(gain, 0);
+      credit(extra, 1);
+      if (end != null) planned += gain + extra;
+      boat?.advance(elapsed, ship);
+      nextReset = elapsed.floor() + 1.0;
+      continue;
+    }
     final name = points == 0
         ? ''
         : targetNames(realm)[points == 20 ? Goal.perfect : Goal.half]!;
@@ -354,17 +413,18 @@ Forecast simulate(
         last != line &&
         reached == null &&
         (path < 0 || end != null || repeat.isNotEmpty)) {
-      changes.add(
-          '第 ${path < 0 ? elapsed.ceil() : elapsed.floor() + 1} 天 · $line');
+      changes.add('${atDay(base, elapsed)} · $line');
       last = line;
     }
     if (path < 0) {
-      reached ??= elapsed.ceil();
+      minutes ??= ((elapsed - initial) * 1440 - 1e-7).ceil();
+      reached ??= (minutes + 1439) ~/ 1440;
       if (end == null) break;
     }
     if (end == null && repeat.isEmpty && fruit.isEmpty) break;
     final fruitDay = fruit.isEmpty ? null : fruit.firstKey();
-    int? stop = end;
+    double? stop = end?.toDouble();
+    if (ids.isNotEmpty && (stop == null || nextReset < stop)) stop = nextReset;
     if (fruitDay != null && (stop == null || fruitDay < stop)) stop = fruitDay;
     double span = stop == null ? double.infinity : stop - elapsed;
     // 主動收益只流向第一個未滿的修別，輔修收益從次修開始。
@@ -391,8 +451,10 @@ Forecast simulate(
     }
     for (int j = 0; j < ids.length; j++) {
       final e = adjusted[j];
-      (stats[ids[j]] ??= DailyStats())
-          .add(elapsed, span, e.sitting, e.boat == null ? null : boat);
+      final st = stats[ids[j]] ??= DailyStats();
+      st.nonSitting += span * e.mirrorFlow;
+      st.add(base, elapsed, span, e.sitting - e.beadReset,
+          e.boat == null ? null : boat);
     }
     if (boat != null && ids.isNotEmpty)
       boat.advance(elapsed + span, span * shipSpeed);
@@ -410,24 +472,14 @@ Forecast simulate(
     elapsed += span;
     if ((elapsed - elapsed.round()).abs() < 1e-10)
       elapsed = elapsed.roundToDouble();
-    if (fruitDay != null && elapsed == fruitDay) {
-      credit(fruit.remove(fruitDay)!, 0);
-      final amount = weekly.remove(fruitDay);
-      final next = fruitDay + 7;
-      if (amount != null &&
-          active(0) >= 0 &&
-          (deadline == null || next <= deadline)) {
-        weekly[next] = (weekly[next] ?? 0) + amount;
-        fruit[next] = (fruit[next] ?? 0) + amount;
-      }
-    }
     if (elapsed == end) {
       index++;
       end = index == fixed.length ? null : fixed[index].count + elapsed.toInt();
     }
   }
   final earned = need - left.reduce((a, b) => a + b);
-  return Forecast(reached, earned, need, recurring, ignored, today,
+  return Forecast(reached, earned, need, recurring, ignored, wall(start),
+      minutes: minutes,
       deadline: deadline,
       afterDeadline: afterDeadline,
       plannedTotal: planned,

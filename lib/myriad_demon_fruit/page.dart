@@ -1,3 +1,4 @@
+import '../game_clock.dart';
 import 'auto_form.dart';
 import 'plan.dart';
 import 'package:flutter/material.dart';
@@ -8,10 +9,12 @@ import 'spirit_altar_data.dart';
 import 'calculator.dart';
 
 class AltarPage extends StatefulWidget {
+  final DateTime? start;
   final String realm;
   final AltarEntry? old;
   final FruitPlan? plan;
-  const AltarPage({super.key, required this.realm, this.old, this.plan});
+  const AltarPage(
+      {super.key, this.start, required this.realm, this.old, this.plan});
 
   @override
   State<AltarPage> createState() => _AltarPageState();
@@ -21,6 +24,11 @@ class _AltarPageState extends State<AltarPage> {
   late bool automatic;
   late String grade;
   late DateTime eatDate;
+  late TimeOfDay mealTime;
+  Future<void> pickTime() async {
+    final t = await showTimePicker(context: context, initialTime: mealTime);
+    if (mounted && t != null) setState(() => mealTime = t);
+  }
 
   Future<void> pickDate() async {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -48,7 +56,12 @@ class _AltarPageState extends State<AltarPage> {
     super.initState();
     final old = widget.old;
     automatic = widget.plan != null || old == null;
-    eatDate = old?.eatDate ?? DateUtils.dateOnly(DateTime.now());
+    final now = widget.start ?? DateTime.now();
+    final day = automatic ? gameDay(now) : now;
+    eatDate = old?.eatDate ?? DateTime(day.year, day.month, day.day);
+    final mins =
+        old?.minute ?? (old == null ? now.hour * 60 + now.minute : 480);
+    mealTime = TimeOfDay(hour: mins ~/ 60, minute: mins % 60);
     grade = old?.grade ?? '白';
     maxRealm = old?.maxRealm ?? false;
     levels = [old?.cultivation ?? 0, old?.quality ?? 0, old?.surge ?? 0];
@@ -102,6 +115,7 @@ class _AltarPageState extends State<AltarPage> {
   Widget build(BuildContext context) {
     final item = AltarEntry(int.tryParse(quantity.text) ?? 0, grade, levels[0],
         levels[1], levels[2], maxRealm,
+        minute: automatic ? null : mealTime.hour * 60 + mealTime.minute,
         eatDate: eatDate);
     final error = item.error;
     final realm = widget.realm;
@@ -135,12 +149,22 @@ class _AltarPageState extends State<AltarPage> {
             ]),
           ),
           gap,
-          SegmentedButton<bool>(segments: const [
-            ButtonSegment(value: true, label: Text('自動排程')),
-            ButtonSegment(value: false, label: Text('手動食用')),
-          ], selected: {
-            automatic
-          }, onSelectionChanged: (s) => setState(() => automatic = s.first)),
+          SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('自動排程')),
+                ButtonSegment(value: false, label: Text('手動食用')),
+              ],
+              selected: {
+                automatic
+              },
+              onSelectionChanged: (s) => setState(() {
+                    automatic = s.first;
+                    if (widget.old == null) {
+                      final now = widget.start ?? DateTime.now();
+                      final d = automatic ? gameDay(now) : now;
+                      eatDate = DateTime(d.year, d.month, d.day);
+                    }
+                  })),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
@@ -184,6 +208,10 @@ class _AltarPageState extends State<AltarPage> {
               icon: const Icon(Icons.calendar_month_outlined),
               label: Text('食用日期  ${item.dateLabel}'),
             ),
+            OutlinedButton.icon(
+                onPressed: pickTime,
+                icon: const Icon(Icons.schedule),
+                label: Text('食用時間  ${item.timeLabel.split(" ").last}')),
             gap,
             TextField(
               controller: quantity,

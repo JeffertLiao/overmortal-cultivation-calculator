@@ -96,13 +96,13 @@ class _AutoFormState extends State<AutoForm> {
       OutlinedButton.icon(
           onPressed: widget.pickDate,
           icon: const Icon(Icons.calendar_month),
-          label: Text('起算日  ${altar.dateLabel}')),
+          label: Text('起算遊戲日  ${altar.dateLabel}')),
       if ([3, 7].contains(altar.eatDate.weekday))
         check('起算日獎勵已包含在庫存', claimed, (v) => claimed = v),
       gap,
       pair(0),
       gap,
-      const Text('週三 · 萬妖寶境與週禮包', style: bold),
+      const Text('週三 08:00 · 萬妖寶境與週禮包', style: bold),
       gap,
       input(2),
       check('萬妖果週禮包（＋6 顆）', pack, (v) => pack = v),
@@ -114,7 +114,7 @@ class _AutoFormState extends State<AutoForm> {
       Text(
           '${rewards.stopTicketsAtMax ? "升級期間" : ""}每週 ${rewards.runs} 場，每場 3 顆果。共 ${rewards.wedFruit} 顆果、${rewards.wedSoul} 萬妖魄。'),
       gap,
-      const Text('週日 · 排名結算', style: bold),
+      const Text('週日 24:00（週一 00:00）· 排名結算', style: bold),
       gap,
       pair(3),
       gap,
@@ -162,7 +162,7 @@ class _AutoFormState extends State<AutoForm> {
                     trailing: Text('${formatExp(values[i])} 萬妖魄'))
             ]),
       gap,
-      const Text('門檻果湊齊才吃，30 級吃完庫存，之後按週三和週日發放日食用。'),
+      const Text('門檻果湊齊才吃，30 級吃完庫存，之後於週三 08:00 和週一 00:00 食用。'),
       gap,
       if (error != null) Text(error, style: const TextStyle(color: Colors.red)),
       if (result != null)

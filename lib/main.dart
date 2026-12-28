@@ -1,3 +1,5 @@
+import 'boat.dart';
+import 'game_clock.dart';
 import 'occ/model.dart';
 import 'occ/transfer.dart';
 import 'myriad_demon_fruit/plan.dart';
@@ -48,6 +50,22 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  bool usedToday = true;
+  DateTime? custom;
+  DateTime get start => custom ?? DateTime.now();
+  Future<void> pickStart() async {
+    final d = await showDatePicker(
+        context: context,
+        initialDate: start,
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2100));
+    if (!mounted || d == null) return;
+    final t = await showTimePicker(
+        context: context, initialTime: TimeOfDay.fromDateTime(start));
+    if (mounted && t != null)
+      change(() => custom = DateTime(d.year, d.month, d.day, t.hour, t.minute));
+  }
+
   final items = <Entry>[];
   final scroll = ScrollController();
   @override
@@ -80,7 +98,8 @@ class _HomePageState extends State<HomePage> {
         final msg = await exportOcc(
             context,
             Occ(c.realms, c.stages, c.inputs.map((v) => v.text).toList(),
-                c.goal, items));
+                c.goal, items,
+                custom: custom, usedToday: usedToday));
         if (msg != null) notify(msg);
         return;
       }
@@ -94,6 +113,8 @@ class _HomePageState extends State<HomePage> {
         for (int i = 0; i < 3; i++) {
           card.inputs[i].text = state.percent[i];
         }
+        custom = state.custom;
+        usedToday = state.usedToday;
         card.goal = state.goal;
         card.gaps = const [];
         mainRealm = card.realm;
@@ -133,7 +154,7 @@ class _HomePageState extends State<HomePage> {
         return;
       }
     }
-    if (!fruitOnly && !items.any((item) => item is NormalEntry)) {
+    if (items.isEmpty) {
       setState(() => total = sum());
       return;
     }
@@ -150,9 +171,19 @@ class _HomePageState extends State<HomePage> {
       }
       percentages.add(v);
     }
+    final origin = start;
+    for (final e in items.whereType<NormalEntry>()) {
+      if (e.boat != null &&
+          (e.boat!.day - 1) % 7 + 1 != gameDay(origin).weekday &&
+          costsFor(mainRealm).isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('仙舟賽季日與起算時間不符。請依 08:00 換日更新仙舟進度。')));
+        return;
+      }
+    }
     card.gaps = deficits(card.goal, card.realms, card.stages, percentages);
-    final result =
-        simulate(items, mainRealm, card.gaps, DateTime.now(), goal: card.goal);
+    final result = simulate(items, mainRealm, card.gaps, origin,
+        goal: card.goal, usedToday: usedToday);
     setState(() {
       forecast = result;
       total = (hasDaily ? result.earned : result.plannedTotal).round();
@@ -202,10 +233,13 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute<Entry>(
         builder: (_) => altar
             ? AltarPage(
+                start: start,
                 realm: mainRealm,
                 old: old is FruitPlan ? old.initial : old as AltarEntry?,
                 plan: old is FruitPlan ? old : null)
             : NormalPage(
+                start: start,
+                usedToday: usedToday,
                 shared: items
                     .whereType<NormalEntry>()
                     .where((e) => e.boat != null)
@@ -286,11 +320,17 @@ class _HomePageState extends State<HomePage> {
                           ]);
                       if (item is NormalEntry) {
                         final stats = forecast?.stats[i];
-                        final other = item.other(mainRealm);
+                        final other = stats != null && stats.duration > 0
+                            ? stats.nonSitting / stats.duration
+                            : item.other(mainRealm);
                         final average = stats == null || stats.duration <= 0
                             ? null
                             : stats.meditation / stats.duration;
-                        final pending = forecast == null ? '未計算' : '未執行';
+                        final pending = forecast == null
+                            ? '未計算'
+                            : stats == null
+                                ? '未執行'
+                                : '立即達標';
                         return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -305,7 +345,7 @@ class _HomePageState extends State<HomePage> {
                                       fontSize: 17)),
                               if (!item.recurring && average != null)
                                 Text(
-                                    '合計 ${formatExp(((other + average) * item.count).round())}'),
+                                    '合計 ${formatExp((stats!.meditation + stats.nonSitting).round())}'),
                               if (stats != null && stats.details.isNotEmpty)
                                 ExpansionTile(
                                     tilePadding: EdgeInsets.zero,
@@ -455,6 +495,34 @@ class _HomePageState extends State<HomePage> {
                 if (index == 0)
                   return SummaryCard(
                       key: summary,
+                      clock: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  TextButton.icon(
+                                      onPressed: pickStart,
+                                      icon: const Icon(Icons.schedule),
+                                      label: Text(
+                                          '${custom == null ? "現在" : "指定"}起算 · ${stamp(forecast?.start ?? start)}')),
+                                  if (custom != null)
+                                    TextButton(
+                                        onPressed: () =>
+                                            change(() => custom = null),
+                                        child: const Text('改用現在'))
+                                ]),
+                            CheckboxListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                value: usedToday,
+                                onChanged: (v) => change(() => usedToday = v!),
+                                title: const Text('本次重置後的每日資源已使用'),
+                                subtitle: const Text(
+                                    '每日 08:00 換日，首日只算剩餘時間。未勾選會立即計入吐納、丹藥與至寶重置收益。仙舟與萬妖獎勵另計。')),
+                          ]),
                       forecast: forecast,
                       invalidate: invalidate,
                       onMainRealmChanged: updateRealm);

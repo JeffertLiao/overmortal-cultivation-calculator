@@ -52,7 +52,7 @@ class FruitPlan extends Entry {
       error ??
       [
         for (final e in meals)
-          '${e.dateLabel}  ${e.grade} · ${e.cultivation}/${e.quality}/${e.surge} · ${e.count} 顆',
+          '${e.timeLabel}  ${e.grade} · ${e.cultivation}/${e.quality}/${e.surge} · ${e.count} 顆',
         '滿級後每週 ${rewards.afterMax.weeklyFruit} 顆',
       ].join('\n');
 
@@ -64,10 +64,10 @@ class FruitPlan extends Entry {
       '滿級後每週 ＋${formatExp(weeklyExp(realm).round())} 修為';
   String get previewDetail => [
         for (final e in meals)
-          '${e.dateLabel}  ${e.grade} · ${e.cultivation}/${e.quality}/${e.surge} · ${e.count} 顆',
-        '週三 ${weekly(3, start).dateLabel} 起，每週 ${rewards.afterMax.wedFruit} 顆',
+          '${e.timeLabel}  ${e.grade} · ${e.cultivation}/${e.quality}/${e.surge} · ${e.count} 顆',
+        '週三 ${weekly(3, start).timeLabel} 起，每週 ${rewards.afterMax.wedFruit} 顆',
         if (rewards.rankFruit > 0)
-          '週日 ${weekly(7, start).dateLabel} 起，每週 ${rewards.rankFruit} 顆',
+          '週日結算 · 週一 ${weekly(7, start).timeLabel} 起，每週 ${rewards.rankFruit} 顆',
       ].join('\n');
   @override
   double calculate(String mainRealm) =>
@@ -86,7 +86,8 @@ class FruitPlan extends Entry {
         30,
         30,
         initial.maxRealm,
-        eatDate: date);
+        minute: weekday == 3 ? 480 : 0,
+        eatDate: weekday == 7 ? date.add(const Duration(days: 1)) : date);
   }
 }
 
@@ -122,11 +123,33 @@ FruitPlan generate(AltarEntry initial, Rewards rewards, int stock, int souls,
     final level = (i + 1) * 5;
     int amount = amounts[i];
     date = c.ready(consumed + amount - stock, spent - souls);
-    if (i == 5) amount = stock + c.fruits(date) - consumed;
+    final readyNow =
+        date == c.start && stock >= consumed + amount && souls >= spent;
+    if (i == 5) {
+      amount = stock + c.fruits(date) - consumed;
+      // 週日已有滿級庫存可先吃，排名果必須等到週一零點。
+      if (readyNow &&
+          date.weekday == 7 &&
+          stock > consumed &&
+          c.fruits(date) > 0) {
+        events.add(AltarEntry(
+            stock - consumed, '紅', 30, 30, 30, initial.maxRealm,
+            eatDate: date));
+        consumed = stock;
+        amount = c.fruits(date);
+      }
+    }
     if (amount > 0) {
+      final pending = !readyNow || stock < consumed + amount;
+      final midnight = pending && date.weekday == 7;
       final meal = AltarEntry(
           amount, colors[i], level, level, i < 2 ? 0 : level, initial.maxRealm,
-          eatDate: date);
+          minute: !pending
+              ? null
+              : midnight
+                  ? 0
+                  : 480,
+          eatDate: midnight ? date.add(const Duration(days: 1)) : date);
       if (meal.error != null) throw StateError(meal.error!);
       events.add(meal);
       consumed += amount;

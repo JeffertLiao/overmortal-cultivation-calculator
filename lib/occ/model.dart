@@ -75,6 +75,7 @@ Obj encodeEntry(Entry e) {
   return {
     'type': e is FruitPlan ? 'plan' : 'altar',
     'grade': a.grade,
+    if (a.minute != null) 'minute': a.minute,
     'date': a.dateLabel.replaceAll('/', '-'),
     'cultivation': a.cultivation,
     'quality': a.quality,
@@ -146,6 +147,7 @@ Entry decodeEntry(Obj m, String realm, String stage) {
       integer(m['quality'], 30),
       integer(m['surge'], 30),
       m['maxRealm'],
+      minute: m['minute'] == null ? null : integer(m['minute'], 1439),
       eatDate: date);
   check(date.year >= 1 &&
       date.year <= 9999 &&
@@ -167,10 +169,15 @@ class Occ {
   final List<String> realms, stages, percent;
   final Goal goal;
   final List<Entry> entries;
-  Occ(this.realms, this.stages, this.percent, this.goal, this.entries);
+  final DateTime? custom;
+  final bool usedToday;
+  Occ(this.realms, this.stages, this.percent, this.goal, this.entries,
+      {this.custom, this.usedToday = true});
   String encode() => const JsonEncoder.withIndent('  ').convert({
         'format': 'occ',
         'version': 1,
+        if (custom != null) 'startTime': custom!.toIso8601String(),
+        'usedToday': usedToday,
         'realms': realms,
         'stages': stages,
         'percent': percent,
@@ -196,7 +203,10 @@ class Occ {
         for (final row in m['entries'] as List)
           decodeEntry(row, realms.first, stages.first)
       ];
-      return Occ(realms, stages, percent, goal, entries);
+      final d = m['startTime'] == null ? null : DateTime.parse(m['startTime']);
+      check(d == null || d.year >= 2000 && d.year < 2100);
+      return Occ(realms, stages, percent, goal, entries,
+          custom: d, usedToday: m['usedToday'] ?? true);
     } catch (_) {
       throw const FormatException('檔案損毀、欄位不正確或版本不支援');
     }
