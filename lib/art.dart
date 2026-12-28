@@ -127,9 +127,9 @@ class SummaryCardState extends State<SummaryCard>
     final days = result?.days;
     const label = TextStyle(color: jade, fontSize: 15, fontWeight: FontWeight.w600);
 
-    return Container(
+    return Material(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: mint, borderRadius: BorderRadius.circular(20)),
+      color: mint, borderRadius: BorderRadius.circular(20),
       child: Stack(children: [
         Positioned.fill(child: Align(alignment: Alignment.centerRight,
           child: ShaderMask(
@@ -222,6 +222,7 @@ class SummaryCardState extends State<SummaryCard>
                     tilePadding: EdgeInsets.zero,
                     title: const Text('修練順序與吸收率', style: TextStyle(color: jade)),
                     children: [
+                      if(result.changes.length>=300) const Text('僅顯示前 300 筆變化'),
                       for (final line in result.changes)
                         Align(alignment: Alignment.centerLeft, child: Text(line)),
                     ],

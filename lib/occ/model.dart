@@ -1,3 +1,4 @@
+import '../boat.dart';
 import 'dart:convert';
 import '../source.dart';
 import '../simulation.dart';
@@ -48,6 +49,7 @@ Obj encodeEntry(Entry e) {
   if (e is NormalEntry)
     return {
       'type': 'normal',
+      if (e.boat != null) 'boat': e.boat!.toJson(),
       'days': e.days,
       'aura': e.aura,
       'refinement': e.absorptionSettings.refinement.name,
@@ -104,7 +106,17 @@ Entry decodeEntry(Obj m, String realm, String stage) {
     check(NormalData.stoneRates.containsKey(m['stone']));
     final days = m['days'] == null ? null : integer(m['days'], 2900000);
     check(days != 0);
+    BoatConfig? boat;
+    if (m['boat'] != null) {
+      final b = m['boat'] as Obj;
+      final level = integer(b['level'], 25), day = integer(b['day'], 56);
+      check(level > 0 && day > 0);
+      boat = BoatConfig(level, day,
+          xp: integer(b['xp']), weekly: b['weekly'], claimed: b['claimed']);
+      buffs[AbsorptionBuff.ship] = BoatState(boat, realm).bonus;
+    }
     return NormalEntry(
+        boat: boat,
         days: days,
         aura: value(m['aura']),
         absorptionSettings: Absorption(

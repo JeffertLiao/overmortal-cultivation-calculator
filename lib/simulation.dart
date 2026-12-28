@@ -1,3 +1,4 @@
+import 'boat.dart';
 import 'dart:collection';
 import 'source.dart';
 import 'myriad_demon_fruit/plan.dart';
@@ -137,6 +138,7 @@ class Forecast {
   final int? deadline;
   final int afterDeadline;
   final double plannedTotal;
+  final Map<int, DailyStats> stats;
   final Map<int, String> schedule;
   int get shortfall => days == null ? (need - earned).ceil() : 0;
   final int? days;
@@ -154,7 +156,8 @@ class Forecast {
 
   const Forecast(this.days, this.earned, this.need, this.recurring,
       this.ignored, this.start,
-      {this.deadline,
+      {this.stats = const {},
+      this.deadline,
       this.afterDeadline = 0,
       this.plannedTotal = 0,
       this.changes = const [],
@@ -169,6 +172,16 @@ Forecast simulate(
   final need = gaps.reduce((a, b) => a + b);
   final today = calendarDate(start);
   final fruit = SplayTreeMap<int, double>();
+  final stats = <int, DailyStats>{};
+  final config = items
+      .whereType<NormalEntry>()
+      .map((e) => e.boat)
+      .whereType<BoatConfig>()
+      .firstOrNull;
+  final boat = config == null || costsFor(realm).isEmpty
+      ? null
+      : BoatState(config, realm);
+  final fixedIds = <int>[];
   final fixed = <NormalEntry>[];
   double recurring = 0;
   int ignored = 0, afterDeadline = 0, duration = 0;
@@ -185,6 +198,7 @@ Forecast simulate(
       final last = scheduleDate(today, duration - 1);
       schedule[index] = item.count == 1 ? first : '$first ～ $last';
 
+      fixedIds.add(index);
       fixed.add(item);
     }
   }
@@ -267,9 +281,19 @@ Forecast simulate(
                 : left[1] <= perfect
                     ? 20
                     : 0;
-    final entries =
+    final raw =
         end == null ? (repeat.isEmpty ? previous : repeat) : [fixed[index]];
-    previous = entries;
+    previous = raw;
+    final ids = end == null ? ongoing : [fixedIds[index]];
+    final entries = [
+      for (final e in raw)
+        if (e.boat != null && boat != null)
+          e.forMain(realm, phases[phase], shipRate: boat.bonus)
+        else
+          e
+    ];
+    final adjusted = <NormalEntry>[];
+    double shipSpeed = 0;
     // 多筆每日修為並行時，以各筆洞府靈氣加權比較打坐速度。
     final noAura = entries.every((e) => e.aura == 0);
     double rateAt(int i) => entries.fold<double>(
@@ -306,6 +330,8 @@ Forecast simulate(
           retained = true;
         }
       }
+      adjusted.add(e);
+      if (e.boat != null) shipSpeed += e.shipExperience(realm);
       rate += e.baseDaily(realm) - e.furnaceExp;
       auxiliary += e.furnaceExp + e.beadExp;
       final a = e.absorptionSettings;
@@ -324,7 +350,8 @@ Forecast simulate(
             ? (phase == 0 ? "（暫緩突破，存至後期）" : "（暫緩突破，存至圓滿）")
             : "";
     final line = '$state  ${rates.join("、")}$note';
-    if (last != line &&
+    if (changes.length < 300 &&
+        last != line &&
         reached == null &&
         (path < 0 || end != null || repeat.isNotEmpty)) {
       changes.add(
@@ -358,6 +385,17 @@ Forecast simulate(
       if (times[i] < span) span = times[i];
     }
     if (!span.isFinite) break;
+    if (boat != null && ids.isNotEmpty) {
+      final next = boat.next(elapsed, shipSpeed);
+      if (next < span) span = next;
+    }
+    for (int j = 0; j < ids.length; j++) {
+      final e = adjusted[j];
+      (stats[ids[j]] ??= DailyStats())
+          .add(elapsed, span, e.sitting, e.boat == null ? null : boat);
+    }
+    if (boat != null && ids.isNotEmpty)
+      boat.advance(elapsed + span, span * shipSpeed);
     if (end != null) planned += (rate + auxiliary) * span;
     for (int i = 0; i < left.length; i++) {
       if (times[i] == span) {
@@ -393,6 +431,7 @@ Forecast simulate(
       deadline: deadline,
       afterDeadline: afterDeadline,
       plannedTotal: planned,
+      stats: stats,
       schedule: schedule,
       changes: changes);
 }

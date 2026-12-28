@@ -16,7 +16,7 @@ class NormalData {
   static const furnaceRates = [7, 11, 15, 19, 20];
   static const sealRates = [17, 26, 36, 46, 50];
   static const ticksPerDay = 10800;
-  static const baseBreaths = 12;
+  static const baseBreaths = 10;
   static const criticalMultiplier = 1.9;
   static const breathBase = <String, int>{
     '化神': 4838,

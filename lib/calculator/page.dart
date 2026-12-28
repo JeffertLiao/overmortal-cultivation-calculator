@@ -1,3 +1,4 @@
+import '../boat.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import '../art.dart';
@@ -7,8 +8,14 @@ import 'calculator.dart';
 
 class NormalPage extends StatefulWidget {
   final String realm, stage;
+  final BoatConfig? shared;
   final NormalEntry? old;
-  const NormalPage({super.key, required this.realm, required this.stage, this.old});
+  const NormalPage(
+      {super.key,
+      required this.realm,
+      required this.stage,
+      this.old,
+      this.shared});
   @override
   State<NormalPage> createState() => _NormalPageState();
 }
@@ -60,6 +67,15 @@ class _NormalPageState extends State<NormalPage> {
       init('add$i', old?.add ?? (i == 0 ? 6.75 : 4.5));
       init('factor$i', old?.factor ?? (i == 0 ? 1.18 : 1.15));
     }
+    final ship = o?.boat ?? widget.shared;
+    legacy = o != null &&
+        o.boat == null &&
+        o.absorptionSettings.buffs.containsKey(AbsorptionBuff.ship);
+    init('boatLevel', ship?.level ?? 1);
+    init('boatDay', ship?.day ?? DateTime.now().weekday);
+    init('boatXp', ship?.xp);
+    weekly = ship?.weekly ?? true;
+    claimed = ship?.claimed ?? false;
     init('days', o?.days);
     init('aura', o?.aura ?? 0);
     final saved = o?.absorptionSettings;
@@ -94,29 +110,35 @@ class _NormalPageState extends State<NormalPage> {
       useFactor: useFactor[i],
       add: value('add$i'),
       factor: double.tryParse(fields['factor$i']!.text) ?? 1);
-  NormalEntry snapshot() => NormalEntry(
-        furnace: enhancement(0),
-        seal: enhancement(1),
-        days: int.tryParse(fields['days']!.text.trim(), radix: 10),
-        aura: value('aura'),
-        absorptionSettings: Absorption(widget.realm, widget.stage, refinement, {
-          for (final b in selectedBuffs) b: value(b.name),
-        }),
-        bonus: value('bonus'),
-        breaths: value('times').toInt(),
-        stone: stone,
-        quantities: List.generate(
-            NormalData.pillColors.length, (i) => value('q$i').toInt()),
-        pillExp:
-            List.generate(NormalData.pillColors.length, (i) => value('e$i')),
-        redExp: value('red'),
-        stars: stars,
-        owned: owned,
-        mirrorTransformed: mirrorTransformed,
-        beadEnabled: beadEnabled,
-        beadTransformed: beadTransformed,
-        beadStars: beadStars,
-      );
+  NormalEntry snapshot() {
+    final boat = config;
+    return NormalEntry(
+      boat: boat,
+      furnace: enhancement(0),
+      seal: enhancement(1),
+      days: int.tryParse(fields['days']!.text.trim(), radix: 10),
+      aura: value('aura'),
+      absorptionSettings: Absorption(widget.realm, widget.stage, refinement, {
+        for (final b in selectedBuffs)
+          if (b != AbsorptionBuff.ship || legacy) b: value(b.name),
+        if (boat != null)
+          AbsorptionBuff.ship: BoatState(boat, widget.realm).bonus,
+      }),
+      bonus: value('bonus'),
+      breaths: value('times').toInt(),
+      stone: stone,
+      quantities: List.generate(
+          NormalData.pillColors.length, (i) => value('q$i').toInt()),
+      pillExp: List.generate(NormalData.pillColors.length, (i) => value('e$i')),
+      redExp: value('red'),
+      stars: stars,
+      owned: owned,
+      mirrorTransformed: mirrorTransformed,
+      beadEnabled: beadEnabled,
+      beadTransformed: beadTransformed,
+      beadStars: beadStars,
+    );
+  }
 
   InputDecoration decoration(String label) => InputDecoration(
         labelText: label,
@@ -127,7 +149,10 @@ class _NormalPageState extends State<NormalPage> {
       );
 
   Widget field(String key, String label, {String? unit, double? maximum}) {
-    final integer = key == 'days' || key == 'times' || key.startsWith('q');
+    final integer = key.startsWith('boat') ||
+        key == 'days' ||
+        key == 'times' ||
+        key.startsWith('q');
     void finish() {
       final c = fields[key]!;
       if (key == 'aura' && c.text.isNotEmpty) {
@@ -146,7 +171,8 @@ class _NormalPageState extends State<NormalPage> {
           if (next.text.length > 15) return old;
           if (maximum != null && (double.tryParse(next.text) ?? 0) > maximum) {
             final limit = maximum.toInt().toString();
-            return TextEditingValue(text: limit,
+            return TextEditingValue(
+                text: limit,
                 selection: TextSelection.collapsed(offset: limit.length));
           }
           final pattern = integer
@@ -228,22 +254,148 @@ class _NormalPageState extends State<NormalPage> {
         )),
       );
 
+  bool weekly = true, claimed = false, legacy = false;
+  bool get automatic =>
+      selectedBuffs.contains(AbsorptionBuff.ship) &&
+      AbsorptionBuff.ship.available(widget.realm) &&
+      !legacy;
+  int get level => int.tryParse(fields['boatLevel']!.text) ?? 0;
+  int get day => int.tryParse(fields['boatDay']!.text) ?? 0;
+  List<int> get costs => costsFor(widget.realm);
+  String? get boatError {
+    if (!automatic) return null;
+    if (level < 1 || level > costs.length + 1)
+      return '仙舟等級請填 1～${costs.length + 1}';
+    if (day < 1 || day > 56) return '賽季日請填 1～56';
+    if (level <= costs.length && value('boatXp') >= costs[level - 1])
+      return '本級經驗須小於 ${formatExp(costs[level - 1])}';
+    return null;
+  }
+
+  BoatConfig? get config => !automatic || boatError != null
+      ? null
+      : BoatConfig(level, day,
+          xp: level > costs.length ? 0 : value('boatXp').toInt(),
+          weekly: weekly,
+          claimed: weekly && day % 7 == 1 && claimed);
+
+  Widget boatPanel(NormalEntry m) {
+    final realm = widget.realm;
+    final key = Absorption.realmKey(realm);
+    final boat = m.boat == null ? null : BoatState(m.boat!, realm);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (legacy) ...[
+        field('ship', '舊存檔固定增幅', unit: '%', maximum: 85),
+        TextButton(
+            onPressed: () => setState(() => legacy = false),
+            child: const Text('改用仙舟自動升級')),
+      ] else ...[
+        pair(field('boatLevel', '仙舟等級'), field('boatDay', '賽季第幾日'), ''),
+        const SizedBox(height: 6),
+        Text('1～${costs.length + 1} 級 · 每期 56 天，第 1 天為週一。所有啟用仙舟的方案共用起始進度。',
+            style: const TextStyle(fontSize: 13, color: jade)),
+        if (key == '太乙' || key == '大羅')
+          Text('升級經驗暫估為金仙 × ${key == "太乙" ? "1.8" : "3.24"}'),
+        if (level >= 1 && level <= costs.length) ...[
+          gap,
+          field('boatXp', '本級已累積經驗（選填）')
+        ],
+        CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text('每週一領取 ${formatExp(boatGift(realm))} 仙舟經驗'),
+            value: weekly,
+            onChanged: (v) => setState(() => weekly = v!)),
+        if (weekly && day % 7 == 1)
+          CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('今天已領取，起始進度已包含獎勵'),
+              value: claimed,
+              onChanged: (v) => setState(() => claimed = v!)),
+        if (boatError != null)
+          Text(boatError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        if (boat != null)
+          Material(
+              color: mint,
+              borderRadius: BorderRadius.circular(12),
+              child: ExpansionTile(
+                title: Text(boatLabel(boat.level), style: bold),
+                subtitle: Text(
+                    '本期第 $day 天 · ${boat.capped ? "已滿級" : "經驗 ${formatExp(boat.xp.floor())} / ${formatExp(costs[boat.level - 1])}"}'),
+                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                      '起始每日仙舟經驗 ${formatExp(m.shipExperience(realm).round())}'),
+                  Text(
+                      '打坐 ${formatExp(m.meditation.round())} ＋ 合道爐 ${formatExp(m.furnaceExp.round())}'),
+                  Text(
+                      '納晶石（含納靈印）${formatExp(m.crystal.round())} ＋ 吐納 ${formatExp(m.breathing(realm).round())}'),
+                  const Divider(),
+                  const Text('本期升級預覽', style: bold),
+                  const Text('依這筆方案與目前主修階段推估，實際進度以首頁模擬為準。'),
+                  ...preview(m),
+                  const Divider(),
+                  for (int i = 1; i <= costs.length + 1; i++)
+                    Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Text(
+                            '${boatLabel(i)}  ·  ${i > costs.length ? "滿級" : "下級需 ${formatExp(costs[i - 1])}"}',
+                            style: i == boat.level
+                                ? const TextStyle(
+                                    color: jade, fontWeight: FontWeight.bold)
+                                : null))
+                ],
+              )),
+      ]
+    ]);
+  }
+
+  List<Widget> preview(NormalEntry m) {
+    final b = BoatState(m.boat!, widget.realm);
+    final rows = <Widget>[];
+    double t = 0;
+    int last = 0;
+    while (t < 57 - day) {
+      if (last != b.level)
+        rows.add(Text('第 ${day + t.floor()} 天 · ${boatLabel(b.level)}'));
+      last = b.level;
+      if (b.capped) break;
+      final speed = m
+          .forMain(widget.realm, widget.stage, shipRate: b.bonus)
+          .shipExperience(widget.realm);
+      final span = b.next(t, speed);
+      t += span;
+      b.advance(t, speed * span);
+    }
+    return rows;
+  }
+
   Widget absorptionPanel(NormalEntry m) {
     final a = m.absorptionSettings;
-    final available = AbsorptionBuff.values.where((b) => b.available(widget.realm));
+    final available =
+        AbsorptionBuff.values.where((b) => b.available(widget.realm));
     String pct(num n) => '${n.toStringAsFixed(2)}%';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      dropdown<Refinement>('起始精進', refinement, {
-        for (final r in Refinement.values)
-          r: r == Refinement.none ? '無' : '${r.label}（+${r.points}%）',
-      }, (r) => setState(() => refinement = r)),
+      dropdown<Refinement>(
+          '起始精進',
+          refinement,
+          {
+            for (final r in Refinement.values)
+              r: r == Refinement.none ? '無' : '${r.label}（+${r.points}%）',
+          },
+          (r) => setState(() => refinement = r)),
       const SizedBox(height: 6),
-      Text(refinement != Refinement.none && a.extra == 0
-        ? '主修${widget.stage}不適用此精進，本次加成為 0%。'
-        : '完美僅前期生效，半步適用前期與中期。',
-        style: const TextStyle(fontSize: 13, color: jade)),
+      Text(
+          refinement != Refinement.none && a.extra == 0
+              ? '主修${widget.stage}不適用此精進，本次加成為 0%。'
+              : '完美僅前期生效，半步適用前期與中期。',
+          style: const TextStyle(fontSize: 13, color: jade)),
       gap,
-      const Text('模擬時依主修階段換算吸收率，達完美、半步後自動套用 +20%、+40%，兩者不疊加。', style: TextStyle(fontSize: 13, color: jade)),
+      const Text('模擬時依主修階段換算吸收率，達完美、半步後自動套用 +20%、+40%，兩者不疊加。',
+          style: TextStyle(fontSize: 13, color: jade)),
       gap,
       const Text('吸收率增益（可複選）', style: TextStyle(fontWeight: FontWeight.bold)),
       Wrap(spacing: 12, children: [
@@ -253,25 +405,35 @@ class _NormalPageState extends State<NormalPage> {
             label: Text(b.label),
             selected: selectedBuffs.contains(b),
             onSelected: (v) => setState(() {
-              if (v) {selectedBuffs.add(b);} else {selectedBuffs.remove(b);}
+              if (v) {
+                selectedBuffs.add(b);
+              } else {
+                selectedBuffs.remove(b);
+              }
             }),
           ),
       ]),
       for (final b in available)
         if (selectedBuffs.contains(b)) ...[
           gap,
-          field(b.name, '${b.label}（上限 ${b.max.toInt()}%）', unit:'%', maximum:b.max),
+          if (b == AbsorptionBuff.ship)
+            boatPanel(m)
+          else
+            field(b.name, '${b.label}（上限 ${b.max.toInt()}%）',
+                unit: '%', maximum: b.max),
         ],
       gap,
       Container(
-        decoration: BoxDecoration(color:mint, borderRadius:BorderRadius.circular(12)),
-        padding:const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
-          const Text('（境界吸收率 ＋ 精進）×（1 ＋ 增益）', style: TextStyle(fontSize: 13, color: jade)),
+        decoration:
+            BoxDecoration(color: mint, borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('（境界吸收率 ＋ 精進）×（1 ＋ 增益）',
+              style: TextStyle(fontSize: 13, color: jade)),
           Text('（${pct(a.base)} ＋ ${a.extra}%）×（1 ＋ ${pct(a.bonus)}）'),
-          const SizedBox(height:6),
-          Text('吸收率  ${pct(a.rate)}',style:bold),
-          Text('打坐修練速度  ${m.speed.toStringAsFixed(2)}',style:bold),
+          const SizedBox(height: 6),
+          Text('吸收率  ${pct(a.rate)}', style: bold),
+          Text('打坐修練速度  ${m.speed.toStringAsFixed(2)}', style: bold),
         ]),
       ),
     ]);
@@ -336,37 +498,41 @@ class _NormalPageState extends State<NormalPage> {
   }
 
   Widget bead(NormalEntry item) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const Divider(height: 22),
-      CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        title: const Text('啟用逆塵珠'),
-        value: beadEnabled,
-        onChanged: (v) => setState(() => beadEnabled = v ?? false),
-      ),
-      if (beadEnabled) ...[
-        gap,
-        dropdown<int>('逆塵珠星級', beadStars,
-          {for (int n = 0; n <= 5; n++) n: '$n 星'},
-          (v) => setState(() => beadStars = v)),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: const Text('逆塵珠幻化'),
-          value: beadTransformed,
-          onChanged: (v) => setState(() => beadTransformed = v ?? false),
-        ),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: mint, borderRadius: BorderRadius.circular(12)),
-          child: Text('輔修額外收益  ${formatExp(item.beadExp.round())} / 天',
-            style: const TextStyle(color: jade, fontWeight: FontWeight.bold)),
-        ),
-      ],
-    ],
-  );
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Divider(height: 22),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('啟用逆塵珠'),
+            value: beadEnabled,
+            onChanged: (v) => setState(() => beadEnabled = v ?? false),
+          ),
+          if (beadEnabled) ...[
+            gap,
+            dropdown<int>(
+                '逆塵珠星級',
+                beadStars,
+                {for (int n = 0; n <= 5; n++) n: '$n 星'},
+                (v) => setState(() => beadStars = v)),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('逆塵珠幻化'),
+              value: beadTransformed,
+              onChanged: (v) => setState(() => beadTransformed = v ?? false),
+            ),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                  color: mint, borderRadius: BorderRadius.circular(12)),
+              child: Text('輔修額外收益  ${formatExp(item.beadExp.round())} / 天',
+                  style: const TextStyle(
+                      color: jade, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ],
+      );
 
   Widget mirrorDetails() {
     final info = NormalCalculator.mirror(
@@ -451,8 +617,9 @@ class _NormalPageState extends State<NormalPage> {
                         symbol(null),
                         const SizedBox(width: 10),
                         Expanded(
-                            child:
-                                Text('主修 · ${realmLabel(realm)}${widget.stage}', style: bold)),
+                            child: Text(
+                                '主修 · ${realmLabel(realm)}${widget.stage}',
+                                style: bold)),
                         SizedBox(width: 92, child: field('days', '天數')),
                       ])),
                   const Padding(
@@ -469,7 +636,7 @@ class _NormalPageState extends State<NormalPage> {
                     pair(field('bonus', '吐納加乘', unit: '%'),
                         field('times', '額外吐納次數')),
                     gap,
-                    const Text('已計入每日基礎 ${NormalData.baseBreaths} 次，只需填寫額外次數。\n吐納加乘包含基礎 100%，額外加成 50% 請填 150%。'),
+                    const Text('已計入每日基礎 ${NormalData.baseBreaths} 次，只需填寫額外次數。\n吐納加乘已包含基礎100%，直接填入額外加乘即可。'),
                   ]),
                   section('每日丹藥', m.pills, [
                     for (int i = 0; i < NormalData.pillColors.length; i++) ...[
@@ -510,20 +677,25 @@ class _NormalPageState extends State<NormalPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                      Text('每日 ${formatExp(m.daily(realm).round())}'),
+                      Text(
+                          '${automatic ? "起始" : ""}每日 ${formatExp(m.daily(realm).round())}'),
                       FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                              m.recurring
-                                  ? '每日持續收益'
-                                  : '${m.count} 天合計 ${formatExp(m.calculate(realm).round())}',
+                              automatic
+                                  ? "動態收益請於首頁計算"
+                                  : m.recurring
+                                      ? '每日持續收益'
+                                      : '${m.count} 天合計 ${formatExp(m.calculate(realm).round())}',
                               style: bold)),
                     ])),
                 const SizedBox(width: 8),
                 FilledButton(
-                    onPressed: () {
-                      Navigator.pop<Entry>(context, m);
-                    },
+                    onPressed: boatError != null
+                        ? null
+                        : () {
+                            Navigator.pop<Entry>(context, m);
+                          },
                     child: Text(widget.old == null ? '加入清單' : '儲存變更')),
               ])),
         ]),

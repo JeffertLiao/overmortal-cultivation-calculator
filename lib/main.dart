@@ -206,11 +206,25 @@ class _HomePageState extends State<HomePage> {
                 old: old is FruitPlan ? old.initial : old as AltarEntry?,
                 plan: old is FruitPlan ? old : null)
             : NormalPage(
-                realm: mainRealm, stage: mainStage, old: old as NormalEntry?),
+                shared: items
+                    .whereType<NormalEntry>()
+                    .where((e) => e.boat != null)
+                    .firstOrNull
+                    ?.boat,
+                realm: mainRealm,
+                stage: mainStage,
+                old: old as NormalEntry?),
       ),
     );
     if (!mounted || result == null) return;
     change(() {
+      if (result is NormalEntry && result.boat != null) {
+        for (int i = 0; i < items.length; i++) {
+          final e = items[i];
+          if (e is NormalEntry && e.boat != null)
+            items[i] = e.forMain(mainRealm, mainStage, shared: result.boat);
+        }
+      }
       if (index == null) {
         items.add(result);
       } else {
@@ -270,6 +284,43 @@ class _HomePageState extends State<HomePage> {
                                 style: const TextStyle(
                                     color: Colors.black54, fontSize: 13)),
                           ]);
+                      if (item is NormalEntry) {
+                        final stats = forecast?.stats[i];
+                        final other = item.other(mainRealm);
+                        final average = stats == null || stats.duration <= 0
+                            ? null
+                            : stats.meditation / stats.duration;
+                        final pending = forecast == null ? '未計算' : '未執行';
+                        return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              description,
+                              Text(
+                                  '非打坐 ${formatExp(other.round())} ＋ 平均打坐 ${average == null ? pending : formatExp(average.round())}'),
+                              Text(
+                                  '每日平均 ${average == null ? pending : formatExp((average + other).round())}',
+                                  style: const TextStyle(
+                                      color: jade,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 17)),
+                              if (!item.recurring && average != null)
+                                Text(
+                                    '合計 ${formatExp(((other + average) * item.count).round())}'),
+                              if (stats != null && stats.details.isNotEmpty)
+                                ExpansionTile(
+                                    tilePadding: EdgeInsets.zero,
+                                    title: Text(
+                                        '仙舟平均增幅 +${(stats.bonus / stats.duration).toStringAsFixed(2)}%'),
+                                    expandedCrossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final line in stats.details)
+                                        Text(line),
+                                      if (stats.details.length >= 120)
+                                        const Text('僅顯示前 120 筆')
+                                    ])
+                            ]);
+                      }
                       final amount = FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
@@ -277,10 +328,8 @@ class _HomePageState extends State<HomePage> {
                                   ? item.error != null
                                       ? "請編輯"
                                       : item.weeklyLabel(mainRealm)
-                                  : item is NormalEntry && item.recurring
-                                      ? '${formatExp(item.daily(mainRealm).round())} / 天'
-                                      : formatExp(
-                                          item.calculate(mainRealm).round()),
+                                  : formatExp(
+                                      item.calculate(mainRealm).round()),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w800, fontSize: 17)));
                       if (item is FruitPlan ||

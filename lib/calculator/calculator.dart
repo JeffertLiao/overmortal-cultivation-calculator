@@ -90,7 +90,7 @@ class NormalCalculator {
     final base = NormalData.breathBase[key];
     if (base == null) throw ArgumentError.value(realm, '境界');
     final breaths = NormalData.baseBreaths + extraBreaths;
-    return (bonus / 100) * base * breaths * NormalData.criticalMultiplier;
+    return ((bonus+100) / 100) * base * breaths * NormalData.criticalMultiplier;
   }
 
   static double pills(List<double> pillExp, List<int> quantities) {
