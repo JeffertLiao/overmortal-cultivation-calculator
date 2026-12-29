@@ -39,6 +39,8 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deploy
   android:
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     needs: web
     runs-on: ubuntu-latest
     permissions:
@@ -85,10 +87,12 @@ jobs:
           "$signer" verify --print-certs cultivation.apk
           sha256sum cultivation.apk > SHA256SUMS.txt
       - name: Publish APK
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" cultivation.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "一念逍遙-計算助手 · $LABEL #$GITHUB_RUN_NUMBER" --notes "Android $LABEL。iPhone 請使用網頁版 https://jeffertliao.github.io/overmortal-cultivation-calculator/" --latest
+          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" cultivation.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "一念逍遙-計算助手 · $LABEL #$GITHUB_RUN_NUMBER" --notes "Android $LABEL。iOS 未簽章 IPA 需自行簽署。安裝說明 https://jeffertliao.github.io/overmortal-cultivation-calculator/download/" --latest
+          echo "tag=build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
   ios:
     runs-on: macos-latest
     steps:
@@ -99,4 +103,44 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign --build-number="$GITHUB_RUN_NUMBER"
+      - name: Package unsigned iOS app
+        run: |
+          set -euo pipefail
+          mkdir -p package/Payload
+          apps=(build/ios/iphoneos/*.app)
+          test "${#apps[@]}" -eq 1
+          test -d "${apps[0]}"
+          cp -R "${apps[0]}" package/Payload/
+          cd package
+          zip -qry ../cultivation.ipa Payload
+          cd ..
+          unzip -tq cultivation.ipa
+          shasum -a 256 cultivation.ipa > cultivation.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned
+          if-no-files-found: error
+          path: |
+            cultivation.ipa
+            cultivation.ipa.sha256
+
+  publish-ios:
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-unsigned
+      - name: Attach IPA to matching release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.android.outputs.tag }}
+        run: |
+          set -euo pipefail
+          sha256sum -c cultivation.ipa.sha256
+          test -n "$TAG"
+          gh release upload "$TAG" cultivation.ipa cultivation.ipa.sha256 --clobber
